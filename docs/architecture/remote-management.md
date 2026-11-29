@@ -10,19 +10,20 @@ is installed there.
 ```mermaid
 flowchart LR
     subgraph local["This computer: backend"]
-        R["routes/remote.py<br/>routes/devices.py"] --> RM[RemoteManager]
-        RM --> CM[RemoteConnectionManager]
-        CM --> T["SSHTransport<br/>(asyncssh)"]
-        T --> CH1[AgentChannel]
-        T --> PA["PrivilegedAgent"] --> CH2[AgentChannel]
-        CFG[("remote-devices.json<br/>known_hosts<br/>ssh/id_ed25519")] -.-> CM
+        R["routes/remote.py<br/>routes/devices.py"] --> RM["RemoteManager"]
+        RM --> CM["RemoteConnectionManager"]
+        CM --> T["SSHTransport<br/>asyncssh"]
+        T --> CH1["AgentChannel"]
+        T --> PA["PrivilegedAgent"]
+        PA --> CH2["AgentChannel"]
+        CFG["remote-devices.json<br/>known_hosts<br/>ssh/id_ed25519"] -.-> CM
     end
     subgraph host["Remote host"]
-        A["agent (SSH user)<br/>ProtocolServer → RequestDispatcher<br/>→ ServiceManager → D-Bus"]
-        RA["root agent (sudo)<br/>same code, uid 0"]
+        A["agent, as the SSH user<br/>ProtocolServer, RequestDispatcher,<br/>ServiceManager, D-Bus"]
+        RA["root agent via sudo<br/>same code, uid 0"]
     end
-    CH1 == "SSH channel: python3 -c loader" ==> A
-    CH2 == "SSH channel: sudo … python3 -c loader" ==> RA
+    CH1 ==>|"SSH channel: python3 -c loader"| A
+    CH2 ==>|"SSH channel: sudo, then python3 -c loader"| RA
 ```
 
 ## Components
@@ -129,16 +130,16 @@ sequenceDiagram
     participant RA as Root agent
     C->>RM: restart nginx (system)
     RM->>A: service.restart
-    A-->>RM: AUTHORIZATION_DENIED / AUTHENTICATION_REQUIRED
+    A-->>RM: AUTHORIZATION_DENIED or AUTHENTICATION_REQUIRED
     RM-->>C: 403 RemoteElevationRequiredError
-    C->>RM: POST …/elevate {password}
+    C->>RM: POST .../elevate with password
     RM->>PA: start on the same SSH connection
-    PA->>RA: exec sudo -k -S -p <marker> -- sh -c 'echo <ready> >&2; <agent>'
-    RA-->>PA: <marker> on stderr
+    PA->>RA: exec sudo -k -S -p PROMPT -- sh -c (print READY, run agent)
+    RA-->>PA: PROMPT marker on stderr
     PA->>RA: password (once)
-    RA-->>PA: <ready> on stderr
+    RA-->>PA: READY marker on stderr
     PA->>RA: bundle, then frames
-    RA-->>PA: hello uid=0
+    RA-->>PA: hello, uid 0
     C->>RM: restart nginx (system), retried
     RM->>RA: service.restart
     RA-->>C: 200

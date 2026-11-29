@@ -10,13 +10,13 @@ together. The other architecture pages go into each part.
 
 ```mermaid
 flowchart TB
-    subgraph clients[Clients]
+    subgraph clients["Clients"]
         GUI["Desktop app<br/>servicedeck.gui"]
         CLI["CLI<br/>servicedeck.cli, cli_services"]
-        EXT["Your tools<br/>servicedeck.api_client / HTTP"]
+        EXT["Your tools<br/>servicedeck.api_client or HTTP"]
     end
 
-    subgraph backend["Backend (one per user, unprivileged)"]
+    subgraph backend["Backend: one per user, unprivileged"]
         API["REST + SSE routes<br/>backend/api"]
         SM["ServiceManager<br/>backend/core"]
         RM["RemoteManager<br/>backend/core"]
@@ -26,21 +26,25 @@ flowchart TB
     end
 
     subgraph remote["Remote host"]
-        AGENT["servicedeck-remote agent<br/>(in memory, SSH user)"]
-        ROOT["root agent<br/>(via sudo, optional)"]
+        AGENT["servicedeck-remote agent<br/>in memory, as the SSH user"]
+        ROOT["root agent<br/>via sudo, optional"]
     end
 
-    clients -- "HTTP over the per-user Unix socket" --> API
-    API --> SM --> AD
-    API --> RM --> RC
+    GUI -->|"HTTP over the per-user socket"| API
+    CLI --> API
+    EXT --> API
+    API --> SM
+    SM --> AD
+    API --> RM
+    RM --> RC
     API --> LA
-    LA -- "sudo, local subprocess" --> LROOT["local root agent"]
-    AD -- D-Bus --> SYSD["systemd (user + system)"]
-    AD -. journalctl .-> J[journal]
-    RC -- "SSH, stdio protocol" --> AGENT
-    RC -- "SSH + sudo" --> ROOT
-    AGENT -- D-Bus --> RSYSD[remote systemd]
-    ROOT -- D-Bus --> RSYSD
+    LA -->|"sudo, local subprocess"| LROOT["local root agent"]
+    AD -->|"D-Bus"| SYSD["systemd, user + system"]
+    AD -.->|"journalctl"| J["journal"]
+    RC -->|"SSH, stdio protocol"| AGENT
+    RC -->|"SSH + sudo"| ROOT
+    AGENT -->|"D-Bus"| RSYSD["remote systemd"]
+    ROOT -->|"D-Bus"| RSYSD
 ```
 
 ## Entry points
@@ -95,14 +99,14 @@ sequenceDiagram
     participant SD as systemd
     participant PK as Polkit
     GUI->>API: POST /api/services/nginx/restart?scope=system
-    API->>SM: restart_service("nginx", "system")
+    API->>SM: restart_service(nginx, system)
     SM->>AD: restart_service(...)
-    AD->>SD: RestartUnit("nginx.service", "replace")<br/>ALLOW_INTERACTIVE_AUTHORIZATION
+    AD->>SD: RestartUnit(nginx.service, replace) with ALLOW_INTERACTIVE_AUTHORIZATION
     SD->>PK: check manage-units for the caller's UID
     PK-->>SD: authorized (possibly after the desktop agent's prompt)
     SD-->>AD: job path
     AD-->>API: result
-    API-->>GUI: 200 {"success": true, ...}
+    API-->>GUI: 200, success true
 ```
 
 - **Routes** (`backend/api/routes/*`) validate input, resolve the scope, call a manager, and

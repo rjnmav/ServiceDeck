@@ -8,12 +8,12 @@ setup of the signed APT repository.
 
 ```mermaid
 flowchart LR
-    T[test] --> B[build]
-    B --> I["install-test<br/>ubuntu 22.04/24.04<br/>debian 12/13"]
-    B --> L[lintian]
-    I --> R["release<br/>(tags only)"]
+    T["test"] --> B["build"]
+    B --> I["install-test<br/>Ubuntu 22.04, 24.04<br/>Debian 12, 13"]
+    B --> L["lintian"]
+    I --> R["release<br/>tags only"]
     L --> R
-    R --> P["publish-apt<br/>(tags only, needs key)"]
+    R --> P["publish-apt<br/>tags only, needs key"]
 ```
 
 | Job | What it does |
