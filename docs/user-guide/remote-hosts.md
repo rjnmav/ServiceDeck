@@ -54,13 +54,13 @@ sequenceDiagram
     participant SD as ServiceDeck
     participant Host as Remote host
     SD->>Host: connect, read host key
-    SD-->>You: unknown host, fingerprint SHA256:…
+    SD-->>You: unknown host, show SHA256 fingerprint
     You->>SD: trust (after comparing)
     SD->>Host: log in with key
     Host-->>SD: refused (no key installed yet)
-    SD-->>You: password for alice@web1?
+    SD-->>You: ask for the account password
     You->>SD: password (used once)
-    SD->>Host: log in with password, append public key to ~/.ssh/authorized_keys
+    SD->>Host: log in with password, append public key to authorized_keys
     SD->>Host: log in again with the key only
     Host-->>SD: OK, later connections need no password
 ```

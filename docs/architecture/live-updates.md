@@ -7,13 +7,17 @@ the agent and the SSH channel in the middle.
 
 ```mermaid
 flowchart LR
-    S["systemd signals<br/>PropertiesChanged, UnitNew, UnitRemoved,<br/>UnitFilesChanged, Reloading"] --> W["DbusSystemdAdapter.watch_services<br/>(debounce, GetUnit + GetAll)"]
+    S["systemd signals<br/>PropertiesChanged, UnitNew, UnitRemoved,<br/>UnitFilesChanged, Reloading"] --> W["DbusSystemdAdapter.watch_services<br/>debounce, GetUnit + GetAll"]
     W --> SM["ServiceManager.watch_services"]
     SM --> SSE["backend/api/sse.py<br/>GET /api/events"]
-    SM -. "on a remote host" .-> AG["agent: stream.services<br/>→ event messages"] -.-> CH["AgentChannel → RemoteStream"] -.-> RMW["RemoteManager.watch_services"] -.-> SSE2["GET /api/remote/{id}/events"]
+    SM -.->|"on a remote host"| AG["agent: stream.services<br/>sends event messages"]
+    AG -.-> CH["AgentChannel to RemoteStream"]
+    CH -.-> RMW["RemoteManager.watch_services"]
+    RMW -.-> SSE2["GET /api/remote/ID/events"]
     SSE --> ES["api_client EventStream"]
     SSE2 --> ES
-    ES --> SW["GUI StreamWorker"] --> MW["MainWindow / ServiceWatchMonitor"]
+    ES --> SW["GUI StreamWorker"]
+    SW --> MW["MainWindow and ServiceWatchMonitor"]
 ```
 
 ## Watching systemd

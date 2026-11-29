@@ -99,12 +99,12 @@ Continue with [Getting started](docs/user-guide/getting-started.md).
 
 ```mermaid
 flowchart LR
-    GUI[Desktop app] --> SOCK
-    CLI[servicedeck CLI] --> SOCK
-    SOCK[("Per-user socket<br/>$XDG_RUNTIME_DIR/servicedeck/api.sock")] --> BE[Backend<br/>runs as you]
-    BE -- D-Bus --> SD[systemd<br/>user + system]
-    BE -- SSH --> AG[In-memory agent<br/>on the remote host]
-    AG -- D-Bus --> RSD[remote systemd]
+    GUI["Desktop app"] --> SOCK
+    CLI["servicedeck CLI"] --> SOCK
+    SOCK["Per-user Unix socket<br/>/run/user/UID/servicedeck/api.sock"] --> BE["Backend<br/>runs as you"]
+    BE -->|"D-Bus"| SD["systemd<br/>user + system"]
+    BE -->|"SSH"| AG["In-memory agent<br/>on the remote host"]
+    AG -->|"D-Bus"| RSD["remote systemd"]
 ```
 
 A small backend runs once per user, started on demand by systemd socket activation. The

@@ -111,13 +111,13 @@ sequenceDiagram
     C->>R: PUT /api/services/nginx/override?scope=system
     R->>LA: run_system_write(...)
     LA->>A: write (not elevated)
-    A-->>LA: AuthorizationDeniedError / PermissionDenied
+    A-->>LA: AuthorizationDeniedError
     LA-->>C: 403 LocalElevationRequiredError
-    C->>R: POST /api/elevation {"password"}
+    C->>R: POST /api/elevation with password
     R->>LA: elevate(password)
-    LA->>RA: sudo -k -S … sh -c '<agent>' (LocalPrivilegedAgent)
-    RA-->>LA: hello uid=0
-    C->>R: PUT … (retry)
+    LA->>RA: start agent with sudo -k -S (LocalPrivilegedAgent)
+    RA-->>LA: hello, uid 0
+    C->>R: PUT ... (retry)
     R->>LA: run_system_write(...)
     LA->>RA: service.override.write
     RA-->>C: 200
