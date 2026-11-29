@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from servicedeck.api_client import ServiceDeckClient
     from servicedeck.api_client.models.service import Service
 
-DEFAULT_URL = "http://127.0.0.1:8000"
+DEFAULT_URL = "unix://$XDG_RUNTIME_DIR/servicedeck/api.sock"
 
 #: Lifecycle actions: CLI verb -> (client method name, past tense for messages).
 ACTIONS: dict[str, tuple[str, str]] = {
@@ -79,8 +79,9 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--url",
-        default=os.environ.get("SERVICEDECK_BACKEND_URL", DEFAULT_URL),
-        help=f"Backend URL (default: $SERVICEDECK_BACKEND_URL or {DEFAULT_URL})",
+        default=None,
+        help=f"Backend URL, unix:///path or http://host:port "
+        f"(default: $SERVICEDECK_BACKEND_URL or {DEFAULT_URL})",
     )
     parser.add_argument("--json", action="store_true", help="Print JSON instead of text")
 
@@ -733,12 +734,18 @@ def run_service_command(
     )
 
     factory = client_factory or (lambda url: ServiceDeckClient(base_url=url))
-    client = factory(args.url)
+    from servicedeck.app_info import default_backend_url
+
+    client = factory(args.url or default_backend_url())
     try:
         return _HANDLERS[args.subcommand](client, args)
     except ServiceDeckConnectionError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
-        print("Is the backend running? Start it with 'servicedeck backend'.", file=sys.stderr)
+        print(
+            "Is the backend running? Start it with "
+            "'systemctl --user start servicedeck.socket' (or 'servicedeck backend').",
+            file=sys.stderr,
+        )
         return 1
     except ServiceDeckAPIError as exc:
         print(f"error: {exc.message}", file=sys.stderr)

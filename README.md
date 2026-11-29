@@ -16,22 +16,29 @@ ServiceDeck is a modern Linux system service management and monitoring platform.
 
 ---
 
-## System Requirements
-
-- **OS**: Linux with `systemd` and `D-Bus`
-- **Python**: 3.12+
-
----
-
 ## Installation
 
-Clone the repository and install dependencies in your virtual environment:
+### Ubuntu and Debian (recommended)
+
+Download `servicedeck_<version>_amd64.deb` from the
+[latest release](https://github.com/rjnmav/ServiceDeck/releases/latest) and open it, or:
 
 ```bash
-git clone https://github.com/your-org/servicedeck-2.0.git
-cd servicedeck-2.0
+sudo apt install ./servicedeck_*_amd64.deb
+```
 
-# Install package with development dependencies
+That installs everything, including its own Python runtime: the ServiceDeck menu entry,
+the `servicedeck` command and a per-user background service. Updates then arrive with the
+normal system updates. Supported: Ubuntu 22.04+ and Debian 12+ (64-bit PC). See
+[docs/INSTALL.md](docs/INSTALL.md) for details, the terminal-only setup, and uninstalling.
+
+### From source (development)
+
+Requires Linux with systemd and D-Bus, and Python 3.12+:
+
+```bash
+git clone https://github.com/rjnmav/ServiceDeck.git
+cd ServiceDeck
 pip install -e ".[dev]"
 ```
 
@@ -51,7 +58,8 @@ servicedeck backend
 servicedeck gui
 ```
 
-With the backend running, manage services straight from the terminal. `--host <device>`
+Manage services straight from the terminal (the backend must be running; installed from
+the package, it starts on its own). `--host <device>`
 targets a configured remote machine, `--scope system` (or `--system`) the system services,
 and `--json` gives machine-readable output:
 
@@ -75,17 +83,26 @@ access, the CLI tries passwordless sudo and otherwise asks for the sudo password
 You can also run the components independently:
 
 **Backend Server:**
+
+The backend runs once per user and listens on a private Unix socket,
+`$XDG_RUNTIME_DIR/servicedeck/api.sock` (only that user can connect). Installed from the
+package, systemd starts it on demand (`servicedeck.socket`), and the GUI starts it itself
+when needed. To run it by hand:
+
 ```bash
-servicedeck-backend --host 127.0.0.1 --port 8000
+servicedeck-backend                      # on the per-user socket
+servicedeck-backend --port 8000          # development: TCP on 127.0.0.1 (no per-user access control)
 ```
-Interactive API documentation will be available at:
-- **Swagger UI**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- **ReDoc**: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
+With `--port`, interactive API documentation is at
+[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) (Swagger UI) and `/redoc`.
 
 **Desktop GUI:**
 ```bash
-servicedeck-gui --url http://127.0.0.1:8000
+servicedeck-gui                                  # finds or starts the backend
+servicedeck-gui --url http://127.0.0.1:8000      # a specific backend
 ```
+`SERVICEDECK_BACKEND_URL` (`unix:///path/api.sock` or `http://host:port`) sets the backend
+for the GUI and the CLI.
 
 **Remote Management:**
 ```bash
@@ -110,8 +127,14 @@ pytest -v
 
 Check code formatting and linting:
 ```bash
-ruff check .
-ruff format --check .
+ruff check src tests packaging
+ruff format --check src tests packaging
 ```
+
+Build the `.deb` and test-install it on every supported release (needs Docker):
+```bash
+packaging/build-deb.sh --test
+```
+Releasing is described in [docs/RELEASING.md](docs/RELEASING.md).
 
 ---

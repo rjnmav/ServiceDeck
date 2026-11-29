@@ -1,0 +1,2 @@
+# Start the ServiceDeck backend socket in every user session.
+enable servicedeck.socket

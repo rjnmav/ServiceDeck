@@ -125,6 +125,7 @@ def create_app(
         app.state.service_manager = service_manager
     if remote_manager is not None:
         app.state.remote_manager = remote_manager
+    app.state.settings = app_settings
     # No I/O until elevated, so it is created eagerly (tests without a lifespan can use it).
     app.state.local_admin = local_admin or LocalAdminSession(
         idle_timeout=app_settings.local_admin_idle_timeout

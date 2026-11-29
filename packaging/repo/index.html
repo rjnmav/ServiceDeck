@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServiceDeck APT repository</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; color: #1f2933; }
+  pre { background: #f3f4f6; padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; }
+  code { font-family: ui-monospace, monospace; font-size: .92em; }
+</style>
+</head>
+<body>
+<h1>ServiceDeck for Ubuntu and Debian</h1>
+<p>Ubuntu 22.04 or newer, Debian 12 or newer (64-bit PC).</p>
+
+<h2>Easiest: download and open</h2>
+<p>Download the latest <code>.deb</code> from the
+<a href="https://github.com/rjnmav/ServiceDeck/releases/latest">releases page</a> and open it.
+Your software center installs it. It also subscribes your system to updates from this repository.</p>
+
+<h2>Or from the terminal</h2>
+<pre><code>sudo install -d /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/servicedeck-archive-keyring.gpg \
+  https://rjnmav.github.io/ServiceDeck/apt/servicedeck-archive-keyring.gpg
+sudo curl -fsSLo /etc/apt/sources.list.d/servicedeck.sources \
+  https://rjnmav.github.io/ServiceDeck/apt/servicedeck.sources
+sudo apt update
+sudo apt install servicedeck</code></pre>
+<p>Then open <b>ServiceDeck</b> from your applications, or run <code>servicedeck --help</code>.</p>
+</body>
+</html>

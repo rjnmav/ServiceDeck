@@ -36,7 +36,7 @@ class ServiceDeckClient:
 
     def __init__(
         self,
-        base_url: str = "http://127.0.0.1:8000",
+        base_url: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         transport: SyncTransport | None = None,
         target_device: str | None = None,

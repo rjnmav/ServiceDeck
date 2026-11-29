@@ -164,8 +164,8 @@ async def async_main(log_level: int) -> int:
         await connection_manager.disconnect()
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Synchronous CLI entry point for servicedeck-remote."""
+def build_parser() -> argparse.ArgumentParser:
+    """The ``servicedeck-remote`` argument parser."""
     parser = argparse.ArgumentParser(
         prog="servicedeck-remote",
         description="ServiceDeck 2.0 headless remote systemd management agent.",
@@ -182,7 +182,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Print diagnostic system/user UID, D-Bus, and Polkit details to stderr and exit.",
     )
 
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Synchronous CLI entry point for servicedeck-remote."""
+    args = build_parser().parse_args(argv)
     log_level = getattr(logging, args.log_level)
 
     if args.diagnose:

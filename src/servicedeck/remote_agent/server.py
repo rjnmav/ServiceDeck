@@ -58,7 +58,7 @@ class ProtocolServer:
         hostname = socket.gethostname()
         username = getpass.getuser()
         uid = os.getuid()
-        version = getattr(servicedeck, "__version__", "2.0.0")
+        version = getattr(servicedeck, "__version__", "unknown")
 
         hello = HelloMessage(
             host=hostname,

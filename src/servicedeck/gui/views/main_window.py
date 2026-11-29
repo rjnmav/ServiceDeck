@@ -31,6 +31,7 @@ from servicedeck.api_client.models.service import (
     ServiceEvent,
     ServiceOperationResult,
 )
+from servicedeck.app_info import APP_NAME, HOMEPAGE_URL, __version__
 from servicedeck.gui.models.service_filter_model import ServiceFilterModel
 from servicedeck.gui.models.service_model import ServiceTableModel
 from servicedeck.gui.notifications import DesktopNotifier
@@ -1333,10 +1334,11 @@ class MainWindow(QMainWindow):
         QMessageBox.about(
             self,
             "About ServiceDeck",
-            "<b>ServiceDeck 2.0</b><br><br>"
+            f"<b>{APP_NAME}</b><br><br>"
             "A modern Linux desktop application for managing "
             "systemd services.<br><br>"
-            "Version 2.0.0<br>",
+            f"Version {__version__}<br>"
+            f'<a href="{HOMEPAGE_URL}">{HOMEPAGE_URL}</a>',
         )
 
     def keyPressEvent(self, event: Any) -> None:

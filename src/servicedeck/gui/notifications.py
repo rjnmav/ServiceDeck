@@ -12,10 +12,12 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from servicedeck.app_info import APP_ID, APP_NAME
+
 logger = logging.getLogger(__name__)
 
-APP_NAME = "ServiceDeck"
-APP_ICON = "dialog-error"
+#: Our installed icon; desktops fall back to a generic one when it is missing.
+APP_ICON = APP_ID
 NOTIFY_TIMEOUT_SECONDS = 5.0
 
 #: Notification urgency hint (freedesktop spec): 0 low, 1 normal, 2 critical.

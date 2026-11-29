@@ -4,6 +4,8 @@ import argparse
 import sys
 from typing import TYPE_CHECKING
 
+from servicedeck import __version__
+
 if TYPE_CHECKING:
     from servicedeck.backend.remote.device_config import DeviceConfigManager, RemoteDevice
 
@@ -64,12 +66,13 @@ def _remote_setup_key(device: "RemoteDevice", cfg_mgr: "DeviceConfigManager") ->
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    """ServiceDeck CLI dispatcher."""
+def build_parser() -> argparse.ArgumentParser:
+    """The ``servicedeck`` argument parser (also used to generate man pages and completions)."""
     parser = argparse.ArgumentParser(
         prog="servicedeck",
         description="ServiceDeck 2.0 — Linux system service management and monitoring platform",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="subcommand", help="Available subcommands")
 
     # Backend subcommand
@@ -78,12 +81,20 @@ def main(argv: list[str] | None = None) -> int:
         help="Start the ServiceDeck REST API backend server",
     )
     backend_parser.add_argument(
+        "--uds", metavar="PATH", default=None, help="Unix socket path (default: per-user socket)"
+    )
+    backend_parser.add_argument(
+        "--systemd-socket", action="store_true", help="Use the socket passed by systemd"
+    )
+    backend_parser.add_argument(
         "--host",
         type=str,
         default=None,
-        help="Host to bind to (default: 127.0.0.1)",
+        help="Listen on TCP at this address instead (development only)",
     )
-    backend_parser.add_argument("--port", type=int, default=None, help="Port to bind to")
+    backend_parser.add_argument(
+        "--port", type=int, default=None, help="Listen on TCP at this port instead"
+    )
     backend_parser.add_argument(
         "--log-level",
         type=str,
@@ -107,11 +118,11 @@ def main(argv: list[str] | None = None) -> int:
         "--url",
         type=str,
         default=None,
-        help="ServiceDeck backend URL (default: http://127.0.0.1:8000)",
+        help="Backend URL: unix:///path/api.sock or http://host:port "
+        "(default: the per-user socket)",
     )
 
     # Service subcommands: list, status, start/stop/..., logs
-    from servicedeck.cli_services import COMMANDS as SERVICE_COMMANDS
     from servicedeck.cli_services import add_service_parsers
 
     add_service_parsers(subparsers)
@@ -160,6 +171,14 @@ def main(argv: list[str] | None = None) -> int:
     status_parser = remote_subparsers.add_parser("status", help="Check status of a remote machine")
     status_parser.add_argument("id", help="Device identifier to inspect")
 
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """ServiceDeck CLI dispatcher."""
+    from servicedeck.cli_services import COMMANDS as SERVICE_COMMANDS
+
+    parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
 
     if args.subcommand in SERVICE_COMMANDS:
@@ -256,6 +275,10 @@ def main(argv: list[str] | None = None) -> int:
 
         # Pass remaining arguments to backend
         backend_args: list[str] = []
+        if args.uds:
+            backend_args.extend(["--uds", args.uds])
+        if args.systemd_socket:
+            backend_args.append("--systemd-socket")
         if args.host:
             backend_args.extend(["--host", args.host])
         if args.port:

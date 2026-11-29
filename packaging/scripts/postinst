@@ -1,0 +1,41 @@
+#!/bin/sh
+# ServiceDeck post-install: enable the per-user backend socket and refresh desktop caches.
+set -e
+
+# Run a systemctl --user command in every logged-in user's session (best effort), so people
+# who are logged in right now do not have to log out and in again.
+for_each_user_manager() {
+    command -v loginctl >/dev/null 2>&1 || return 0
+    for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+        [ "$uid" -ge 1000 ] 2>/dev/null || continue
+        user="$(id -nu "$uid" 2>/dev/null)" || continue
+        systemctl --user --machine="$user@" "$@" >/dev/null 2>&1 || true
+    done
+}
+
+case "$1" in
+    configure|1|2)
+        # Byte-compile the bundled Python code once (not shipped in the package; prerm
+        # removes it again), so the app starts fast and never tries to write it as a user.
+        /usr/lib/servicedeck/bin/python3 -I -m compileall -q -j 0 \
+            --invalidation-mode unchecked-hash /usr/lib/servicedeck/lib >/dev/null 2>&1 || true
+
+        # Enabled for every user's systemd instance (from their next login on).
+        systemctl --global enable servicedeck.socket >/dev/null 2>&1 || true
+
+        for_each_user_manager daemon-reload
+        for_each_user_manager start servicedeck.socket
+        # An upgrade: restart running backends so they use the new version.
+        if [ -n "$2" ]; then
+            for_each_user_manager try-restart servicedeck.service
+        fi
+
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications || true
+        fi
+        if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+        fi
+        ;;
+esac
+exit 0
