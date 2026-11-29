@@ -3,10 +3,14 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QFile
 from PySide6.QtGui import QColor, QPalette
 
 _RESOURCES_DIR = Path(__file__).resolve().parent
+
+
+def resource_path(name: str) -> Path:
+    """Path of a bundled GUI resource file (icons, stylesheets) in this package."""
+    return _RESOURCES_DIR / name
 
 
 @dataclass(frozen=True)
@@ -174,15 +178,14 @@ def build_qpalette(theme: str) -> QPalette:
 
 
 def load_stylesheet(theme: str) -> str:
-    """Load the QSS stylesheet for ``theme`` from disk, falling back to Qt resources."""
-    filename = "dark_theme.qss" if theme == "dark" else "light_theme.qss"
-    disk_path = _RESOURCES_DIR / filename
-    if disk_path.is_file():
-        return disk_path.read_text(encoding="utf-8")
+    """Load the QSS stylesheet for ``theme`` from the package's resource files.
 
-    qfile = QFile(f":/styles/{filename}")
-    if qfile.open(QFile.OpenModeFlag.ReadOnly | QFile.OpenModeFlag.Text):
-        data = bytes(qfile.readAll()).decode("utf-8")
-        qfile.close()
-        return data
-    return ""
+    ``url(":/assets/<file>")`` references are resolved to the bundled file, so the same
+    stylesheets work without compiling a Qt resource module.
+    """
+    filename = "dark_theme.qss" if theme == "dark" else "light_theme.qss"
+    path = resource_path(filename)
+    if not path.is_file():
+        return ""
+    text = path.read_text(encoding="utf-8")
+    return text.replace(":/assets/", resource_path("").as_posix() + "/")

@@ -87,7 +87,6 @@ runuser -u tester -- env XDG_RUNTIME_DIR=/tmp/rt-tester QT_QPA_PLATFORM=offscree
     /usr/lib/servicedeck/bin/python3 -I -c "
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
-import servicedeck.gui.resources.resources_rc
 from servicedeck.api_client import ServiceDeckClient
 from servicedeck.gui.views.main_window import MainWindow
 app = QApplication(['servicedeck-gui'])

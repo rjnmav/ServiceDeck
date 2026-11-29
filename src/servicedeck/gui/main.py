@@ -6,11 +6,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-import servicedeck.gui.resources.resources_rc  # noqa: F401
 from servicedeck.api_client import ServiceDeckClient
 from servicedeck.app_info import APP_ID, APP_NAME, __version__
 from servicedeck.gui.args import parse_args
 from servicedeck.gui.backend_launcher import BackendLauncher, BackendStartError
+from servicedeck.gui.resources.theme import resource_path
 from servicedeck.gui.views.main_window import MainWindow
 
 
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationVersion(__version__)
     # Matches the installed <APP_ID>.desktop, so docks and Wayland show the right icon.
     app.setDesktopFileName(APP_ID)
-    app.setWindowIcon(QIcon.fromTheme(APP_ID, QIcon(":/assets/servicedeck.svg")))
+    app.setWindowIcon(QIcon.fromTheme(APP_ID, QIcon(str(resource_path("servicedeck.svg")))))
 
     launcher = BackendLauncher(args.url)
     url = _ensure_backend(launcher)

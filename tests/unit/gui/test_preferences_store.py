@@ -91,3 +91,15 @@ def test_main_window_persists_and_restores_theme_and_intervals(qapp: Any, tmp_pa
     assert win2._detail_panel._resource_timer.interval() == 6000
     win2.close()
     QThreadPool.globalInstance().waitForDone(2000)
+
+
+def test_stylesheets_and_icons_load_from_package_files() -> None:
+    """No compiled Qt resource module: themes and icons come straight from the package."""
+    from servicedeck.gui.resources.theme import load_stylesheet, resource_path
+
+    for theme in ("dark", "light"):
+        qss = load_stylesheet(theme)
+        assert "QPushButton" in qss
+        assert ":/assets/" not in qss  # resolved to real files
+        assert f'url("{resource_path("down-arrow.svg").as_posix()}")' in qss
+    assert resource_path("servicedeck.svg").is_file()

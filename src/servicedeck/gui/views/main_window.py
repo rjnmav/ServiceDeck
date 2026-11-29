@@ -37,7 +37,12 @@ from servicedeck.gui.models.service_model import ServiceTableModel
 from servicedeck.gui.notifications import DesktopNotifier
 from servicedeck.gui.preferences import GuiPreferences, GuiPreferencesStore, WatchedService
 from servicedeck.gui.resources.icon_helper import IconHelper
-from servicedeck.gui.resources.theme import build_qpalette, get_palette, load_stylesheet
+from servicedeck.gui.resources.theme import (
+    build_qpalette,
+    get_palette,
+    load_stylesheet,
+    resource_path,
+)
 from servicedeck.gui.views.dialogs.add_remote_device_dialog import AddRemoteDeviceDialog
 from servicedeck.gui.views.dialogs.create_service_dialog import CreateServiceDialog
 from servicedeck.gui.views.dialogs.edit_override_dialog import EditOverrideDialog
@@ -120,7 +125,7 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("Local System")
         self.setMinimumSize(980, 560)
-        self.setWindowIcon(QIcon(":/assets/servicedeck.svg"))
+        self.setWindowIcon(QIcon(str(resource_path("servicedeck.svg"))))
 
         self._setup_menu_bar()
         self._setup_ui()
