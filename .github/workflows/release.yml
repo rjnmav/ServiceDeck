@@ -1,0 +1,187 @@
+# Build, test and publish the ServiceDeck .deb.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "pyproject.toml"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Where installed copies look for updates (GitHub Pages of this repository).
+  SERVICEDECK_REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/apt
+  HAS_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY != '' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: System libraries for Qt and metadata validators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libfontconfig1 \
+            libdbus-1-3 desktop-file-utils appstream
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests packaging && ruff format --check src tests packaging
+      - run: pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Validate desktop entry and AppStream metadata
+        run: |
+          desktop-file-validate packaging/linux/*.desktop
+          appstreamcli validate --no-net packaging/linux/*.metainfo.xml
+      - name: Tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(python -c 'import servicedeck; print(servicedeck.__version__)')"
+          test "v$version" = "$GITHUB_REF_NAME" \
+            || { echo "::error::tag $GITHUB_REF_NAME but servicedeck.__version__ is $version"; exit 1; }
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Embed the update repository's public key
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          gpg --batch --export > packaging/repo/servicedeck-archive-keyring.gpg
+      - uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: runtime-${{ hashFiles('packaging/runtime/build-runtime.sh') }}
+      - name: Build the .deb
+        run: packaging/build-deb.sh
+      - name: Checksums
+        run: cd build && sha256sum servicedeck_*.deb > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: |
+            build/servicedeck_*.deb
+            build/SHA256SUMS
+          if-no-files-found: error
+
+  install-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: build
+      - run: packaging/tests/install-test.sh build/servicedeck_*.deb "${{ matrix.image }}"
+
+  lintian:
+    needs: build
+    runs-on: ubuntu-24.04
+    container: debian:13
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: build
+      - run: |
+          apt-get update -qq && apt-get install -y -qq lintian >/dev/null
+          lintian --fail-on error,warning build/servicedeck_*.deb
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [install-test, lintian]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: build
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/servicedeck_*.deb build/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "ServiceDeck ${GITHUB_REF_NAME#v}" --generate-notes
+
+  publish-apt:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Signing key configured?
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: echo "::notice::APT_SIGNING_KEY is not set; skipping the update repository (see docs/RELEASING.md)."
+      - uses: actions/checkout@v4
+        if: env.HAS_SIGNING_KEY == 'true'
+      - uses: actions/download-artifact@v4
+        if: env.HAS_SIGNING_KEY == 'true'
+        with:
+          name: deb
+          path: build
+      - name: Fetch the current repository (gh-pages)
+        if: env.HAS_SIGNING_KEY == 'true'
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch --depth 1 origin gh-pages
+            git worktree add pages FETCH_HEAD
+          else
+            mkdir pages
+          fi
+      - name: Add the release and re-sign the repository
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+        run: |
+          mkdir -p gnupg && chmod 700 gnupg
+          printf '%s\n' "$APT_SIGNING_KEY" | GNUPGHOME="$PWD/gnupg" gpg --batch --import
+          KEY_ID="$(GNUPGHOME="$PWD/gnupg" gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
+          docker run --rm -v "$PWD":/w -w /w -e GNUPGHOME=/w/gnupg -e GPG_PASSPHRASE \
+            -e SERVICEDECK_REPO_URL debian:13 bash -c "
+              set -e
+              apt-get update -qq >/dev/null
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq apt-utils gnupg appstream \
+                appstream-compose dpkg-dev >/dev/null
+              packaging/repo/publish.sh pages/apt '$KEY_ID' build/servicedeck_*.deb
+              chown -R $(id -u):$(id -g) pages gnupg"
+          rm -rf gnupg
+          cp packaging/repo/index.html pages/index.html
+          touch pages/.nojekyll
+      - name: Publish (single commit, so old packages do not pile up in history)
+        if: env.HAS_SIGNING_KEY == 'true'
+        run: |
+          cd pages
+          rm -rf .git
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "APT repository: ${GITHUB_REF_NAME}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
