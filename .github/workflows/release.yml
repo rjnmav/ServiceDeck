@@ -138,7 +138,7 @@ jobs:
     steps:
       - name: Signing key configured?
         if: env.HAS_SIGNING_KEY != 'true'
-        run: echo "::notice::APT_SIGNING_KEY is not set; skipping the update repository (see docs/RELEASING.md)."
+        run: echo "::notice::APT_SIGNING_KEY is not set; skipping the update repository (see docs/development/releasing.md)."
       - uses: actions/checkout@v4
         if: env.HAS_SIGNING_KEY == 'true'
       - uses: actions/download-artifact@v4
