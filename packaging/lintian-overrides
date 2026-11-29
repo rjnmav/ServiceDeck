@@ -12,5 +12,8 @@ servicedeck: unknown-field License
 # Upstream CPython standard library files keep their original shebang lines.
 servicedeck: unusual-interpreter python [usr/lib/servicedeck/*]
 servicedeck: script-not-executable [usr/lib/servicedeck/*]
+# Third-party package: it ships its own signed update repository (deb822, pinned with
+# Signed-By= to its own keyring in /etc/apt/keyrings) as conffiles, removed on purge.
+servicedeck: package-installs-apt-sources [etc/apt/sources.list.d/servicedeck.sources]
 # Not uploaded to Debian, so there are no Debian bugs to close.
 servicedeck: initial-upload-closes-no-bugs
