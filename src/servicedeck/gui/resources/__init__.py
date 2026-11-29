@@ -1,6 +1,6 @@
-"""GUI resources and helper utilities."""
+"""GUI resources (icons and stylesheets, loaded from this package) and helpers."""
 
-import servicedeck.gui.resources.resources_rc  # noqa: F401
 from servicedeck.gui.resources.icon_helper import IconHelper
+from servicedeck.gui.resources.theme import resource_path
 
-__all__ = ["IconHelper"]
+__all__ = ["IconHelper", "resource_path"]

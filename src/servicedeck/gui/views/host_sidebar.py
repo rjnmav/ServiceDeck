@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from servicedeck.api_client.models.remote import RemoteDevice
 from servicedeck.gui.resources.icon_helper import IconHelper
-from servicedeck.gui.resources.theme import get_palette
+from servicedeck.gui.resources.theme import get_palette, resource_path
 
 
 def _status_dot_icon(color_hex: str, size: int = 12) -> QIcon:
@@ -75,7 +75,7 @@ class HostSidebar(QWidget):
 
         self._brand_icon = QLabel(self)
         self._brand_icon.setFixedSize(22, 22)
-        logo = QIcon(":/assets/servicedeck.svg")
+        logo = QIcon(str(resource_path("servicedeck.svg")))
         if not logo.isNull():
             self._brand_icon.setPixmap(logo.pixmap(22, 22))
         brand_row.addWidget(self._brand_icon)
@@ -350,7 +350,7 @@ class HostSidebar(QWidget):
         self._theme = theme
         palette = get_palette(theme)
 
-        logo = QIcon(":/assets/servicedeck.svg")
+        logo = QIcon(str(resource_path("servicedeck.svg")))
         if not logo.isNull():
             pm = logo.pixmap(22, 22)
             painter = QPainter(pm)
