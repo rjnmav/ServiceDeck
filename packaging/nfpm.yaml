@@ -1,0 +1,68 @@
+# nFPM package definition for the ServiceDeck .deb. Not used directly: build-runtime.sh fills
+# in @VERSION@/@STAGE@/@SCRIPTS@, may append repository entries to `contents`, and writes the
+# result to build/deb/nfpm.yaml. Build with:  nfpm package -f build/deb/nfpm.yaml -p deb
+name: servicedeck
+arch: amd64
+platform: linux
+version: "@VERSION@"
+version_schema: semver
+release: "1"
+section: admin
+priority: optional
+maintainer: "ServiceDeck developers <noreply@github.com>"
+vendor: ServiceDeck
+homepage: https://github.com/rjnmav/ServiceDeck
+license: GPL-3.0-or-later
+description: |-
+  Manage systemd services on this computer and your servers
+  ServiceDeck is a desktop application and command-line tool for managing
+  systemd services: list, start, stop, restart, enable and disable them,
+  follow their logs, edit unit files through drop-in overrides, and manage
+  remote Linux servers over SSH.
+  .
+  It ships its own Python runtime in /usr/lib/servicedeck and runs its
+  backend per user, started on demand by systemd (servicedeck.socket).
+
+depends:
+  - sudo
+  - systemd
+  - dbus
+  # Libraries the bundled Qt loads from the system (X11 and Wayland).
+  - libc6 (>= 2.35)
+  - libdbus-1-3
+  - libegl1
+  - libgl1
+  - libfontconfig1
+  - libfreetype6
+  - libglib2.0-0 | libglib2.0-0t64
+  - libxkbcommon0
+  - libxkbcommon-x11-0
+  - libx11-xcb1
+  - libxcb-cursor0
+  - libxcb-icccm4
+  - libxcb-image0
+  - libxcb-keysyms1
+  - libxcb-randr0
+  - libxcb-render-util0
+  - libxcb-shape0
+  - libxcb-xinerama0
+  - libxcb-xkb1
+  - libwayland-client0
+  - libwayland-cursor0
+  - libwayland-egl1
+recommends:
+  - openssh-client
+
+scripts:
+  postinstall: "@SCRIPTS@/postinst"
+  preremove: "@SCRIPTS@/prerm"
+  postremove: "@SCRIPTS@/postrm"
+
+deb:
+  fields:
+    Bugs: https://github.com/rjnmav/ServiceDeck/issues
+
+contents:
+  - src: "@STAGE@/"
+    dst: /
+    type: tree

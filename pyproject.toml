@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=68.0.0", "wheel"]
+requires = ["setuptools>=77.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "servicedeck"
-version = "2.0.0"
+dynamic = ["version"]
 description = "Linux system service management and monitoring platform"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     { name = "ServiceDeck Team" }
 ]
@@ -16,8 +17,8 @@ keywords = ["systemd", "dbus", "fastapi", "linux", "service-management"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
+    "Environment :: X11 Applications :: Qt",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
@@ -31,7 +32,9 @@ dependencies = [
     "pydantic-settings>=2.4.0",
     "dbus-fast>=2.24.0",
     "httpx>=0.27.0",
-    "PySide6>=6.6.0",
+    # Only QtCore, QtGui, QtWidgets and QtSvg are used: the Essentials wheel has them all
+    # and is about half the size of the full PySide6 (which adds PySide6-Addons).
+    "PySide6-Essentials>=6.8.0",
     "asyncssh>=2.14.0",
 ]
 
@@ -43,14 +46,25 @@ dev = [
     "ruff>=0.6.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/rjnmav/ServiceDeck"
+Issues = "https://github.com/rjnmav/ServiceDeck/issues"
+
 [project.scripts]
 servicedeck = "servicedeck.cli:main"
 servicedeck-backend = "servicedeck.backend.main:main"
 servicedeck-gui = "servicedeck.gui.main:main"
 servicedeck-remote = "servicedeck.remote_agent.main:main"
 
+[tool.setuptools.dynamic]
+version = { attr = "servicedeck.__version__" }
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# Themes and icons loaded at runtime (the Qt resource module also embeds them).
+"servicedeck.gui.resources" = ["*.qss", "*.svg"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

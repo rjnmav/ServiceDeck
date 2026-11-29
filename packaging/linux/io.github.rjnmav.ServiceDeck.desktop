@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=ServiceDeck
+GenericName=Service Manager
+Comment=Manage systemd services on this computer and your servers
+Exec=servicedeck-gui
+Icon=io.github.rjnmav.ServiceDeck
+Terminal=false
+StartupNotify=true
+StartupWMClass=ServiceDeck
+Categories=System;Monitor;Qt;
+Keywords=systemd;service;services;daemon;unit;journal;logs;server;ssh;sudo;

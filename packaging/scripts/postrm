@@ -1,0 +1,22 @@
+#!/bin/sh
+# ServiceDeck post-removal: refresh desktop caches and the user managers' unit lists.
+set -e
+
+case "$1" in
+    remove|purge|0)
+        if command -v loginctl >/dev/null 2>&1; then
+            for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+                [ "$uid" -ge 1000 ] 2>/dev/null || continue
+                user="$(id -nu "$uid" 2>/dev/null)" || continue
+                systemctl --user --machine="$user@" daemon-reload >/dev/null 2>&1 || true
+            done
+        fi
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications || true
+        fi
+        if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+        fi
+        ;;
+esac
+exit 0

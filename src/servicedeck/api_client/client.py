@@ -12,13 +12,23 @@ from servicedeck.api_client.models.remote import (
 from servicedeck.api_client.models.service import (
     CreatedService,
     DaemonReloadResult,
+    OverrideResult,
+    RevertResult,
     Service,
+    ServiceEvent,
     ServiceLogs,
     ServiceOperationResult,
     ServiceResources,
     ServiceUnitFile,
 )
+from servicedeck.api_client.streaming import EventStream
 from servicedeck.api_client.transport import DEFAULT_TIMEOUT, ONBOARDING_TIMEOUT, SyncTransport
+
+
+def _parse_log_event(event: str, data: Any) -> str | None:
+    if event == "log" and isinstance(data, dict):
+        return str(data.get("line", ""))
+    return None
 
 
 class ServiceDeckClient:
@@ -26,7 +36,7 @@ class ServiceDeckClient:
 
     def __init__(
         self,
-        base_url: str = "http://127.0.0.1:8000",
+        base_url: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         transport: SyncTransport | None = None,
         target_device: str | None = None,
@@ -335,6 +345,39 @@ class ServiceDeckClient:
         data = self.transport.request("GET", endpoint, params=params)
         return ServiceLogs.from_dict(data)
 
+    # --- Live streams ---
+
+    def watch_services(
+        self,
+        scope: str | None = None,
+        device_id: str | None = None,
+    ) -> EventStream[ServiceEvent]:
+        """Open a live stream of service changes (first item: ``ready``).
+
+        Blocks until the backend is watching, then returns; iterate the result (usually
+        in a background thread) and ``close()`` it to stop.
+        """
+        params = {"scope": scope} if scope is not None else None
+        endpoint = self._resolve_path("/events", device_id=device_id)
+        return self.transport.stream(endpoint, ServiceEvent.from_sse, params=params)
+
+    def follow_logs(
+        self,
+        name: str,
+        lines: int = 200,
+        scope: str | None = None,
+        device_id: str | None = None,
+    ) -> EventStream[str]:
+        """Follow a service's journal like ``journalctl -f``: the last ``lines``, then new ones.
+
+        Iterating yields one log line (without newline) per item.
+        """
+        params: dict[str, Any] = {"lines": lines}
+        if scope is not None:
+            params["scope"] = scope
+        endpoint = self._resolve_path(f"/services/{name}/logs/follow", device_id=device_id)
+        return self.transport.stream(endpoint, _parse_log_event, params=params)
+
     def create_service(
         self,
         name: str,
@@ -353,6 +396,61 @@ class ServiceDeckClient:
         endpoint = self._resolve_path("/services/create", device_id=device_id)
         data = self.transport.request("POST", endpoint, json=payload)
         return CreatedService.from_dict(data)
+
+    def write_override(
+        self,
+        name: str,
+        content: str,
+        scope: str | None = None,
+        drop_in: str = "override.conf",
+        device_id: str | None = None,
+    ) -> OverrideResult:
+        """Write a drop-in override (``systemctl edit``) and reload systemd.
+
+        Comment-only content removes the drop-in. If systemd rejects the result, the
+        backend restores the previous file and raises ``ServiceOperationError``.
+        """
+        params = {"scope": scope} if scope is not None else None
+        endpoint = self._resolve_path(f"/services/{name}/override", device_id=device_id)
+        data = self.transport.request(
+            "PUT", endpoint, params=params, json={"content": content, "drop_in": drop_in}
+        )
+        return OverrideResult.from_dict(data)
+
+    def revert_overrides(
+        self,
+        name: str,
+        scope: str | None = None,
+        device_id: str | None = None,
+    ) -> RevertResult:
+        """Delete the unit's editable drop-ins (back to the vendor unit) and reload."""
+        params = {"scope": scope} if scope is not None else None
+        endpoint = self._resolve_path(f"/services/{name}/override", device_id=device_id)
+        data = self.transport.request("DELETE", endpoint, params=params)
+        return RevertResult.from_dict(data)
+
+    # --- Administrator access on this computer ---
+
+    def get_local_elevation(self) -> bool:
+        """Whether system unit file changes on this computer currently run as root."""
+        data = self.transport.request("GET", "/api/elevation")
+        return bool(data.get("elevated", False))
+
+    def elevate_local(self, password: str | None = None) -> bool:
+        """Get administrator access on this computer (local root agent via sudo).
+
+        The password goes only to the local backend, which answers sudo once and never
+        stores it. ``None`` tries passwordless sudo.
+        """
+        body = {"password": password} if password is not None else {}
+        data = self.transport.request(
+            "POST", "/api/elevation", json=body, timeout=ONBOARDING_TIMEOUT
+        )
+        return bool(data.get("elevated", False))
+
+    def drop_local_elevation(self) -> None:
+        """Stop the local root agent; system unit file changes need the password again."""
+        self.transport.request("DELETE", "/api/elevation")
 
     def close(self) -> None:
         """Close the underlying transport resources."""

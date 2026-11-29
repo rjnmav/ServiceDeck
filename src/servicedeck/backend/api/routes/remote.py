@@ -3,17 +3,22 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
+from fastapi.responses import StreamingResponse
 
 from servicedeck.backend.api.dependencies import RemoteManagerDep
+from servicedeck.backend.api.sse import log_lines_response, service_events_response
 from servicedeck.backend.schemas.service import (
     CreateServiceRequest,
     CreateServiceResponse,
     DaemonReloadResponse,
+    OverrideResponse,
     ResourceUsageResponse,
+    RevertOverridesResponse,
     ServiceLogsResponse,
     ServiceOperationResponse,
     ServiceResponse,
     UnitFileResponse,
+    WriteOverrideRequest,
 )
 
 router = APIRouter(prefix="/remote/{device_id}", tags=["Remote Services"])
@@ -261,16 +266,55 @@ async def get_remote_unit_file(
     remote_manager: RemoteManagerDep,
     scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
 ) -> UnitFileResponse:
-    path, content = await remote_manager.get_unit_file(
+    info = await remote_manager.get_unit_info(
         device_id=device_id,
         name=service_name,
         scope=scope,
     )
-    return UnitFileResponse(
-        service=service_name,
-        fragment_path=path,
-        content=content,
-        scope=scope or "default",
+    return UnitFileResponse.from_domain(info)
+
+
+@router.put(
+    "/services/{service_name}/override",
+    response_model=OverrideResponse,
+    summary="Write Remote Drop-in Override",
+    description="Write <unit>.d/override.conf on the remote host (like 'systemctl edit'), "
+    "reload systemd, and roll back if the unit no longer loads.",
+)
+async def write_remote_override(
+    device_id: str,
+    service_name: str,
+    request: WriteOverrideRequest,
+    remote_manager: RemoteManagerDep,
+    scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
+) -> OverrideResponse:
+    result = await remote_manager.write_override(
+        device_id=device_id,
+        name=service_name,
+        content=request.content,
+        scope=scope,
+        drop_in=request.drop_in,
+    )
+    return OverrideResponse.from_domain(result)
+
+
+@router.delete(
+    "/services/{service_name}/override",
+    response_model=RevertOverridesResponse,
+    summary="Revert Remote Unit to Vendor",
+    description="Delete the unit's writable drop-ins on the remote host and reload systemd.",
+)
+async def revert_remote_overrides(
+    device_id: str,
+    service_name: str,
+    remote_manager: RemoteManagerDep,
+    scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
+) -> RevertOverridesResponse:
+    removed = await remote_manager.revert_overrides(
+        device_id=device_id, name=service_name, scope=scope
+    )
+    return RevertOverridesResponse(
+        service=service_name, scope=scope or "user", removed_paths=removed
     )
 
 
@@ -291,18 +335,7 @@ async def get_remote_resources(
         name=service_name,
         scope=scope,
     )
-    return ResourceUsageResponse(
-        service=usage.service,
-        cpu_usage_nsec=usage.cpu_usage_nsec,
-        memory_current_bytes=usage.memory_current,
-        disk_read_bytes=usage.io_read_bytes,
-        disk_write_bytes=usage.io_write_bytes,
-        tasks_current=usage.tasks_current,
-        main_pid=usage.main_pid,
-        active_enter_timestamp=usage.active_enter_timestamp_usec,
-        active_state="active" if usage.is_active else "inactive",
-        scope=usage.scope,
-    )
+    return ResourceUsageResponse.from_domain(usage)
 
 
 @router.get(
@@ -329,6 +362,53 @@ async def get_remote_logs(
         logs=logs,
         scope=scope or "default",
         lines=lines,
+    )
+
+
+@router.get(
+    "/services/{service_name}/logs/follow",
+    summary="Follow Remote Service Logs",
+    description=(
+        "Server-Sent Events stream like `journalctl -f` on the remote host (same events as "
+        "the local `/services/{name}/logs/follow`). System-scope logs are read as root while "
+        "the device has administrator access."
+    ),
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def follow_remote_logs(
+    device_id: str,
+    service_name: str,
+    remote_manager: RemoteManagerDep,
+    lines: Annotated[int, Query(ge=0, le=2000, description="Recent lines to send first")] = 200,
+    scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
+) -> StreamingResponse:
+    return await log_lines_response(
+        remote_manager.follow_service_logs(
+            device_id=device_id, name=service_name, lines=lines, scope=scope
+        ),
+        service=service_name,
+        scope=scope,
+    )
+
+
+@router.get(
+    "/events",
+    summary="Stream Remote Service Changes",
+    description=(
+        "Server-Sent Events stream of live service changes on the remote host (same events "
+        "as the local `/events`), forwarded by the agent over the existing SSH channel."
+    ),
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def stream_remote_events(
+    device_id: str,
+    remote_manager: RemoteManagerDep,
+    scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
+) -> StreamingResponse:
+    return await service_events_response(
+        remote_manager.watch_services(device_id=device_id, scope=scope)
     )
 
 

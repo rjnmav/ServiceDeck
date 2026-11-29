@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.rjnmav.ServiceDeck</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>ServiceDeck</name>
+  <summary>Manage systemd services on this computer and your servers</summary>
+
+  <description>
+    <p>
+      ServiceDeck is a desktop application for managing systemd services. See what is
+      running, start, stop, restart, enable and disable services, follow their logs live,
+      and edit unit files safely, on this computer and on your Linux servers over SSH.
+    </p>
+    <ul>
+      <li>Live service list that updates as systemd reports changes</li>
+      <li>Follow a service's journal, like journalctl -f</li>
+      <li>Edit units through drop-in overrides, with validation and automatic rollback</li>
+      <li>Manage remote servers over SSH, without installing anything on them</li>
+      <li>Restart counts, last exit status and desktop notifications when a watched service fails</li>
+      <li>Administrator access through sudo, only when you need it</li>
+      <li>A command-line tool, servicedeck, for scripts and the terminal</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.rjnmav.ServiceDeck.desktop</launchable>
+
+  <url type="homepage">https://github.com/rjnmav/ServiceDeck</url>
+  <url type="bugtracker">https://github.com/rjnmav/ServiceDeck/issues</url>
+  <url type="vcs-browser">https://github.com/rjnmav/ServiceDeck</url>
+
+  <developer id="io.github.rjnmav">
+    <name>ServiceDeck developers</name>
+  </developer>
+
+  <!--
+    Screenshots shown by GNOME Software and KDE Discover. Add 2-3 PNGs (1248x702 or larger)
+    to the repository and list them here, for example:
+    <screenshots>
+      <screenshot type="default">
+        <image>https://raw.githubusercontent.com/rjnmav/ServiceDeck/main/docs/screenshots/main.png</image>
+        <caption>The service list and inspector</caption>
+      </screenshot>
+    </screenshots>
+  -->
+
+  <categories>
+    <category>System</category>
+    <category>Monitor</category>
+  </categories>
+
+  <keywords>
+    <keyword>systemd</keyword>
+    <keyword>service</keyword>
+    <keyword>daemon</keyword>
+    <keyword>journal</keyword>
+    <keyword>ssh</keyword>
+  </keywords>
+
+  <provides>
+    <binary>servicedeck</binary>
+    <binary>servicedeck-gui</binary>
+  </provides>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="2.0.0" date="2026-11-28">
+      <description>
+        <p>First packaged release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

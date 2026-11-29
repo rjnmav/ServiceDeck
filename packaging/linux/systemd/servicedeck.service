@@ -1,0 +1,15 @@
+[Unit]
+Description=ServiceDeck backend
+Documentation=man:servicedeck(1) https://github.com/rjnmav/ServiceDeck
+Requires=servicedeck.socket
+After=servicedeck.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/servicedeck-backend --systemd-socket
+Restart=on-failure
+RestartSec=2
+Environment=PYTHONUNBUFFERED=1
+# No NoNewPrivileges= and no seccomp-based options (SystemCallFilter=, RestrictRealtime=,
+# MemoryDenyWriteExecute=, ...): in a user unit those imply no_new_privs, which would stop
+# the in-app administrator access (sudo) from working.

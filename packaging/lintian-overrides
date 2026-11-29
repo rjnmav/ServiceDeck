@@ -1,0 +1,16 @@
+# ServiceDeck ships a private Python runtime in /usr/lib/servicedeck (so it works on every
+# supported release, whatever Python and Qt the system has). These findings follow from that.
+servicedeck: embedded-library *[usr/lib/servicedeck/*]
+servicedeck: hardening-no-pie [usr/lib/servicedeck/bin/python3.12]
+servicedeck: shared-library-lacks-prerequisites [usr/lib/servicedeck/*]
+# The backend runs per user; the maintainer scripts enable its socket for all users
+# (systemctl --global) and refresh logged-in users' managers (systemctl --user -M).
+servicedeck: maintainer-script-calls-systemctl *
+# Third-party package; bugs are tracked upstream, not in Debian.
+servicedeck: bugs-field-does-not-refer-to-debian-infrastructure *
+servicedeck: unknown-field License
+# Upstream CPython standard library files keep their original shebang lines.
+servicedeck: unusual-interpreter python [usr/lib/servicedeck/*]
+servicedeck: script-not-executable [usr/lib/servicedeck/*]
+# Not uploaded to Debian, so there are no Debian bugs to close.
+servicedeck: initial-upload-closes-no-bugs

@@ -1,0 +1,14 @@
+[Unit]
+Description=ServiceDeck backend socket
+Documentation=man:servicedeck(1) https://github.com/rjnmav/ServiceDeck
+
+[Socket]
+# One private socket per user: /run/user/<uid>/servicedeck/api.sock.
+# Only the user can open it; the backend also checks each connection's uid.
+ListenStream=%t/servicedeck/api.sock
+SocketMode=0600
+DirectoryMode=0700
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

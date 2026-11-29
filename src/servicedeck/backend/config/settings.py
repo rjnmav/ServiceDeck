@@ -5,6 +5,8 @@ from functools import lru_cache
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from servicedeck import __version__
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment or defaults."""
@@ -29,7 +31,9 @@ class Settings(BaseSettings):
 
     # Metadata
     app_name: str = Field(default="ServiceDeck Backend", description="Application name")
-    app_version: str = Field(default="2.0.0", description="Application version")
+    app_version: str = Field(default=__version__, description="Application version")
+    #: Where the backend actually listens, for display (``unix:/run/user/…/api.sock``).
+    listen_address: str | None = Field(default=None, description="Listen address (set at start)")
 
     # D-Bus & systemd Configuration
     dbus_address: str | None = Field(
@@ -48,6 +52,12 @@ class Settings(BaseSettings):
         default=True,
         description="Whether to pass ALLOW_INTERACTIVE_AUTHORIZATION on D-Bus calls, allowing "
         "desktop Polkit agents to prompt for authentication when required.",
+    )
+    local_admin_idle_timeout: float = Field(
+        default=900.0,
+        ge=0,
+        description="Seconds without a privileged request after which the local administrator "
+        "(sudo root agent) session is dropped. 0 keeps it until dropped explicitly.",
     )
 
 

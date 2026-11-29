@@ -1,0 +1,24 @@
+#!/bin/sh
+# ServiceDeck pre-removal: stop and disable the per-user backend when the package goes away.
+set -e
+
+for_each_user_manager() {
+    command -v loginctl >/dev/null 2>&1 || return 0
+    for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+        [ "$uid" -ge 1000 ] 2>/dev/null || continue
+        user="$(id -nu "$uid" 2>/dev/null)" || continue
+        systemctl --user --machine="$user@" "$@" >/dev/null 2>&1 || true
+    done
+}
+
+# Compiled Python files were created by postinst, so dpkg does not know about them.
+# Removed on upgrade too: the new version's postinst compiles its own.
+find /usr/lib/servicedeck -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+
+case "$1" in
+    remove|purge|0)
+        systemctl --global disable servicedeck.socket >/dev/null 2>&1 || true
+        for_each_user_manager stop servicedeck.service servicedeck.socket
+        ;;
+esac
+exit 0
