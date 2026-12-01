@@ -74,6 +74,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.0.1" date="2026-12-01">
+      <description>
+        <p>Bug-fix release.</p>
+        <ul>
+          <li>Remote hosts with Python 3.10 (such as Ubuntu 22.04) can be managed again.</li>
+          <li>The SSH port field in "Add Remote Linux Host" is visible and editable.</li>
+          <li>Running servicedeck without a command prints help instead of an error.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-11-28">
       <description>
         <p>First packaged release.</p>
