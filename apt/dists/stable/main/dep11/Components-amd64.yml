@@ -1,0 +1,94 @@
+---
+File: DEP-11
+Origin: servicedeck
+MediaBaseUrl: https://rjnmav.github.io/ServiceDeck/apt/dists/stable/main/dep11/media
+Version: '1.0'
+---
+Type: desktop-application
+ID: io.github.rjnmav.ServiceDeck
+ProjectLicense: GPL-3.0-or-later
+Name:
+  C: ServiceDeck
+Summary:
+  C: Manage systemd services on this computer and your servers
+Description:
+  C: >-
+    <p>
+          ServiceDeck is a desktop application for managing systemd services. See what is
+          running, start, stop, restart, enable and disable services, follow their logs live,
+          and edit unit files safely, on this computer and on your Linux servers over SSH.
+        </p>
+    <ul><li>Live service list that updates as systemd reports changes</li><li>Follow a service's journal, like journalctl
+    -f</li><li>Edit units through drop-in overrides, with validation and automatic rollback</li><li>Manage remote servers
+    over SSH, without installing anything on them</li><li>Restart counts, last exit status and desktop notifications when
+    a watched service fails</li><li>Administrator access through sudo, only when you need it</li><li>A command-line tool,
+    servicedeck, for scripts and the terminal</li></ul>
+Developer:
+  id: io.github.rjnmav
+  name:
+    C: ServiceDeck developers
+Categories:
+- System
+- Monitor
+Keywords:
+  C:
+  - systemd
+  - service
+  - daemon
+  - journal
+  - ssh
+Url:
+  homepage: https://github.com/rjnmav/ServiceDeck
+  bugtracker: https://github.com/rjnmav/ServiceDeck/issues
+  vcs-browser: https://github.com/rjnmav/ServiceDeck
+Icon:
+  cached:
+  - name: io.github.rjnmav.ServiceDeck.png
+    width: 48
+    height: 48
+  - name: io.github.rjnmav.ServiceDeck.png
+    width: 64
+    height: 64
+  - name: io.github.rjnmav.ServiceDeck.png
+    width: 64
+    height: 64
+    scale: 2
+  - name: io.github.rjnmav.ServiceDeck.png
+    width: 128
+    height: 128
+  - name: io.github.rjnmav.ServiceDeck.png
+    width: 128
+    height: 128
+    scale: 2
+  stock: io.github.rjnmav.ServiceDeck
+Launchable:
+  desktop-id:
+  - io.github.rjnmav.ServiceDeck.desktop
+Requires:
+- display_length: 768
+Supports:
+- control: pointing
+- control: keyboard
+Provides:
+  binaries:
+  - servicedeck
+  - servicedeck-gui
+Releases:
+- version: 2.0.1
+  type: stable
+  unix-timestamp: 1796083200
+  description:
+    C: >-
+      <p>Bug-fix release.</p>
+
+      <ul><li>Remote hosts with Python 3.10 (such as Ubuntu 22.04) can be managed again.</li><li>The SSH port field in "Add
+      Remote Linux Host" is visible and editable.</li><li>Running servicedeck without a command prints help instead of an
+      error.</li></ul>
+- version: 2.0.0
+  type: stable
+  unix-timestamp: 1795824000
+  description:
+    C: >-
+      <p>First packaged release.</p>
+ContentRating:
+  oars-1.1: {}

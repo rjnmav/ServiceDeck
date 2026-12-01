@@ -1,0 +1,7 @@
+# ServiceDeck updates. Added by the servicedeck package; removed with it (apt purge).
+Types: deb
+URIs: https://rjnmav.github.io/ServiceDeck/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/servicedeck-archive-keyring.gpg

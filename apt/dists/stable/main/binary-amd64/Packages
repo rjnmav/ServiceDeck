@@ -1,0 +1,54 @@
+Package: servicedeck
+Architecture: amd64
+Version: 2.0.0-1
+Priority: optional
+Section: admin
+Maintainer: ServiceDeck developers <noreply@github.com>
+Bugs: https://github.com/rjnmav/ServiceDeck/issues
+Installed-Size: 171583
+Depends: sudo, systemd, dbus, libc6 (>= 2.35), libdbus-1-3, libegl1, libgl1, libfontconfig1, libfreetype6, libglib2.0-0 | libglib2.0-0t64, libxkbcommon0, libxkbcommon-x11-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, libxcb-xkb1, libwayland-client0, libwayland-cursor0, libwayland-egl1
+Recommends: openssh-client
+Filename: pool/main/s/servicedeck/servicedeck_2.0.0-1_amd64.deb
+Size: 64663752
+MD5sum: 3084d3007b9587c43da74182cee03ce9
+SHA1: 735bb1bc194aa6a21115b2a9c3781d1019741f46
+SHA256: 953d13b23bff532e662242a05e039aba80c4a00f866d5a5b4d177bb54e91a639
+SHA512: 332e6cc86bd4ca06e8b4bed40ad7cee3124068976a56befd6709849b5835ab38c5ff1e91ff93da9596e377338073c8f33a3d4e715fee00522675d93b3394dbe4
+Homepage: https://github.com/rjnmav/ServiceDeck
+Description: Manage systemd services on this computer and your servers
+ ServiceDeck is a desktop application and command-line tool for managing
+ systemd services: list, start, stop, restart, enable and disable them,
+ follow their logs, edit unit files through drop-in overrides, and manage
+ remote Linux servers over SSH.
+ .
+ It ships its own Python runtime in /usr/lib/servicedeck and runs its
+ backend per user, started on demand by systemd (servicedeck.socket).
+License: GPL-3.0-or-later
+
+Package: servicedeck
+Architecture: amd64
+Version: 2.0.1-1
+Priority: optional
+Section: admin
+Maintainer: ServiceDeck developers <noreply@github.com>
+Bugs: https://github.com/rjnmav/ServiceDeck/issues
+Installed-Size: 171579
+Depends: sudo, systemd, dbus, libc6 (>= 2.35), libdbus-1-3, libegl1, libgl1, libfontconfig1, libfreetype6, libglib2.0-0 | libglib2.0-0t64, libxkbcommon0, libxkbcommon-x11-0, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, libxcb-xkb1, libwayland-client0, libwayland-cursor0, libwayland-egl1
+Recommends: openssh-client
+Filename: pool/main/s/servicedeck/servicedeck_2.0.1-1_amd64.deb
+Size: 64663888
+MD5sum: 52191eb748ebf12c9b18e97e5681ee5d
+SHA1: 9032ef5345d2035c33bb87dfccbcb7d9a6a5e99a
+SHA256: 49ff0c586cb7992a945445c31f0c3e0d5405084c02e4d01831139c26728541a4
+SHA512: 06b9922197cc16df4af32b09b5802ed548827649028edcb41713408c7405c2027bb8c36408266ee0c9165deb90e7d095c8a559e0f4a976f73bce9dc43d5353f9
+Homepage: https://github.com/rjnmav/ServiceDeck
+Description: Manage systemd services on this computer and your servers
+ ServiceDeck is a desktop application and command-line tool for managing
+ systemd services: list, start, stop, restart, enable and disable them,
+ follow their logs, edit unit files through drop-in overrides, and manage
+ remote Linux servers over SSH.
+ .
+ It ships its own Python runtime in /usr/lib/servicedeck and runs its
+ backend per user, started on demand by systemd (servicedeck.socket).
+License: GPL-3.0-or-later
+
