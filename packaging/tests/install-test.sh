@@ -23,6 +23,7 @@ apt-get install -y -qq /pkg/servicedeck.deb >/tmp/apt.log 2>&1 || { cat /tmp/apt
 
 step "files and commands"
 servicedeck --version
+servicedeck | grep "^usage: servicedeck" >/dev/null || { echo "bare servicedeck did not print help"; exit 1; }
 for f in /usr/bin/servicedeck-gui /usr/bin/servicedeck-backend \
          /usr/share/applications/io.github.rjnmav.ServiceDeck.desktop \
          /usr/share/metainfo/io.github.rjnmav.ServiceDeck.metainfo.xml \
@@ -80,6 +81,31 @@ out = subprocess.run([sys.executable, '-I', '-S', '-c', stage1_source(), str(len
                      input=payload.data, capture_output=True, timeout=60)
 assert out.stdout.strip() == b'BUNDLE-OK', out.stderr.decode()
 print('bundle ok,', len(payload.data), 'bytes')
+"
+
+step "remote agent bundle connects to D-Bus on the distro's own python3"
+# A fresh remote host runs the bundle on its system python3 (3.10 on Ubuntu 22.04), not on
+# our bundled 3.12. Connecting runs dbus_fast's auth path, which broke on 3.10 with
+# dbus-fast 5.1+ ("module 'asyncio' has no attribute 'timeout'").
+apt-get install -y -qq python3-minimal dbus >/tmp/apt-remote.log 2>&1 || { cat /tmp/apt-remote.log; exit 1; }
+/usr/bin/python3 --version
+DBUS_SESSION_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)" \
+    /usr/lib/servicedeck/bin/python3 -I -c "
+import subprocess
+from servicedeck.backend.remote.bundle import build_payload, stage1_source
+payload = build_payload(entrypoint='''
+import asyncio, os
+from dbus_fast.aio import MessageBus
+async def main():
+    bus = await MessageBus(bus_address=os.environ[\"DBUS_SESSION_BUS_ADDRESS\"]).connect()
+    print(\"DBUS-OK\", bus.unique_name)
+    bus.disconnect()
+asyncio.run(main())
+''')
+out = subprocess.run(['/usr/bin/python3', '-I', '-S', '-c', stage1_source(), str(len(payload.data))],
+                     input=payload.data, capture_output=True, timeout=60)
+assert out.stdout.startswith(b'DBUS-OK'), out.stderr.decode()
+print(out.stdout.decode().strip())
 "
 
 step "GUI starts headless"

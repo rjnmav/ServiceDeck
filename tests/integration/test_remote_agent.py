@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+import servicedeck
 from servicedeck.remote.models import (
     GoodbyeMessage,
     HelloMessage,
@@ -40,7 +41,7 @@ async def test_servicedeck_remote_agent_subprocess() -> None:
         assert isinstance(hello, HelloMessage)
         assert hello.type == "hello"
         assert hello.uid == os.getuid()
-        assert hello.servicedeck_version == "2.0.0"
+        assert hello.servicedeck_version == servicedeck.__version__
 
         # 2. Send health.check request
         req1 = RequestMessage(id=1, method="health.check")

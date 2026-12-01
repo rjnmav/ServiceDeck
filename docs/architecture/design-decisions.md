@@ -60,6 +60,10 @@ behind. `installed` and `auto` modes remain for hosts that prefer an installed a
 
 **Cost.** The agent's import graph must stay stdlib + `dbus_fast`, enforced by a test that
 runs the bundle under `python -I -S`. Remote hosts need Python 3.10+.
+The bundled `dbus_fast` runs on the remote's own `python3`, so it is capped below 5.1
+(which needs 3.11 for `asyncio.timeout`) for as long as 3.10 is supported: Ubuntu 22.04
+ships 3.10. Tests check dbus-fast's `Requires-Python` and scan the bundled sources for newer
+APIs, and the stage-1 loader raises its version check to dbus-fast's floor if the two drift.
 
 ## 5. Remote administrator access through a sudo root agent, not Polkit forwarding
 

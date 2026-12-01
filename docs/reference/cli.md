@@ -16,8 +16,8 @@ status. For task-oriented examples see the [command-line guide](../user-guide/co
 servicedeck [--version] [-h] COMMAND [options]
 ```
 
-With no command, `servicedeck` runs the backend in the foreground (same as
-`servicedeck backend`).
+With no command, `servicedeck` prints this usage summary. Use `servicedeck backend` to run
+the backend in the foreground.
 
 | Command | Description |
 |---|---|
