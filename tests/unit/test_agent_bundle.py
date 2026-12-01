@@ -10,6 +10,7 @@ import base64
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import zlib
@@ -18,9 +19,12 @@ import pytest
 
 from servicedeck.backend.remote import bundle
 from servicedeck.backend.remote.bundle import (
+    MIN_REMOTE_PYTHON,
     PYTHON_TOO_OLD_MARKER,
     build_payload,
     collect_agent_sources,
+    dbus_fast_python_floor,
+    effective_min_remote_python,
     get_agent_payload,
     stage1_command,
     stage1_source,
@@ -34,10 +38,24 @@ _FORBIDDEN_IMPORT = re.compile(
 )
 
 
-def _run_stage1(payload: bytes, stdin_extra: bytes = b"", timeout: float = 30.0):
+#: APIs newer than MIN_REMOTE_PYTHON (3.10). dbus-fast 5.1+ calling ``asyncio.timeout`` broke
+#: every Ubuntu 22.04 remote, so check the bundled sources directly (comments ignored).
+_NEWER_THAN_310 = re.compile(
+    r"asyncio\.(?:timeout|timeout_at|TaskGroup|Runner)\b|\bExceptionGroup\b|\bexcept\s*\*"
+    r"|^\s*import\s+tomllib\b|\bStrEnum\b|\bdatetime\.UTC\b|typing\s+import\b[^\n]*\bSelf\b",
+    re.MULTILINE,
+)
+
+
+def _run_stage1(
+    payload: bytes,
+    stdin_extra: bytes = b"",
+    timeout: float = 30.0,
+    python: str = sys.executable,
+):
     """Run stage 1 the way the remote shell would, but with site-packages disabled."""
     return subprocess.run(
-        [sys.executable, "-I", "-S", "-c", stage1_source(), str(len(payload))],
+        [python, "-I", "-S", "-c", stage1_source(), str(len(payload))],
         input=payload + stdin_extra,
         capture_output=True,
         timeout=timeout,
@@ -108,6 +126,59 @@ def test_stage1_rejects_old_python(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.returncode == 1
     assert PYTHON_TOO_OLD_MARKER.encode() in result.stderr
     assert b">= 99.0 required" in result.stderr
+
+
+def test_bundled_dbus_fast_supports_min_remote_python() -> None:
+    """The dbus-fast we ship to remotes must run on MIN_REMOTE_PYTHON (pyproject caps it)."""
+    floor = dbus_fast_python_floor()
+    assert floor is None or floor <= MIN_REMOTE_PYTHON, (
+        f"dbus-fast requires Python >= {floor}, but remote hosts may have "
+        f"{MIN_REMOTE_PYTHON}: keep the dbus-fast cap in pyproject.toml"
+    )
+    assert effective_min_remote_python() == MIN_REMOTE_PYTHON
+
+
+def test_bundled_sources_avoid_apis_newer_than_min_remote_python() -> None:
+    offenders = []
+    for path, src in collect_agent_sources().items():
+        code = "\n".join(line.split("#", 1)[0] for line in src.splitlines())
+        offenders += [f"{path}: {m.group(0)}" for m in _NEWER_THAN_310.finditer(code)]
+    assert offenders == []
+
+
+def test_stage1_enforces_dbus_fast_python_floor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A dbus-fast needing a newer Python than ours raises the floor stage 1 reports."""
+    monkeypatch.setattr(bundle, "dbus_fast_python_floor", lambda: (99, 1))
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", stage1_source(), "0"],
+        input=b"",
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert b">= 99.1 required" in result.stderr
+
+
+def _min_remote_python() -> str | None:
+    """An interpreter at exactly MIN_REMOTE_PYTHON (e.g. ``python3.10``), if installed."""
+    return shutil.which("python{}.{}".format(*MIN_REMOTE_PYTHON))
+
+
+@pytest.mark.skipif(
+    _min_remote_python() is None,
+    reason="python{}.{} not installed".format(*MIN_REMOTE_PYTHON),
+)
+def test_bundle_runs_on_min_remote_python() -> None:
+    """The bundle imports and connects its D-Bus code paths on the oldest supported Python."""
+    payload = build_payload(
+        entrypoint=(
+            "import servicedeck.remote_agent.main, dbus_fast.aio.message_bus\nprint('BUNDLE-OK')\n"
+        )
+    )
+    result = _run_stage1(payload.data, python=_min_remote_python())
+    assert result.returncode == 0, result.stderr.decode()
+    assert result.stdout.decode().strip() == "BUNDLE-OK"
 
 
 def test_stage1_command_is_single_shell_safe_line() -> None:

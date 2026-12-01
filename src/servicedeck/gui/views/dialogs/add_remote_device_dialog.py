@@ -4,8 +4,8 @@ import re
 from typing import Any
 
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (
-    QAbstractSpinBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
-    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -36,6 +35,9 @@ AGENT_MODES = (
     ("Installed servicedeck-remote", "installed"),
     ("Auto (prefer installed)", "auto"),
 )
+
+
+DEFAULT_SSH_PORT = 22
 
 
 class AddRemoteDeviceDialog(QDialog):
@@ -129,13 +131,22 @@ class AddRemoteDeviceDialog(QDialog):
         user_port_row.addWidget(self._user_edit, 1)
 
         port_lbl = QLabel("Port:", conn_card)
-        self._port_spin = QSpinBox(conn_card)
-        self._port_spin.setRange(1, 65535)
-        self._port_spin.setValue(22)
-        self._port_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self._port_spin.setFixedSize(76, 36)
+        # A plain line edit, not a QSpinBox: under Qt 6.12 the themed spin box shrank its
+        # editor to 1px at this width, which hid the port and made it uneditable.
+        self._port_edit = QLineEdit(str(DEFAULT_SSH_PORT), conn_card)
+        self._port_edit.setPlaceholderText(str(DEFAULT_SSH_PORT))
+        self._port_edit.setValidator(QIntValidator(1, 65535, self._port_edit))
+        self._port_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._port_edit.setToolTip(f"SSH port (default {DEFAULT_SSH_PORT})")
+        # Room for "65535" plus the theme's 10px side padding and border (measured in the
+        # stylesheet's font, hence the polish first).
+        self._port_edit.ensurePolished()
+        self._port_edit.setFixedSize(
+            self._port_edit.fontMetrics().horizontalAdvance("65535") + 2 * 10 + 2 + 16, 36
+        )
+        port_lbl.setBuddy(self._port_edit)
         user_port_row.addWidget(port_lbl)
-        user_port_row.addWidget(self._port_spin)
+        user_port_row.addWidget(self._port_edit)
         form_layout.addRow("SSH User:", user_port_row)
 
         conn_layout.addLayout(form_layout)
@@ -270,6 +281,22 @@ class AddRemoteDeviceDialog(QDialog):
         if file_path:
             self._key_edit.setText(file_path)
 
+    def _port(self) -> int | None:
+        """The SSH port typed by the user (empty means 22), or None if it is out of range."""
+        text = self._port_edit.text().strip()
+        if not text:
+            return DEFAULT_SSH_PORT
+        return int(text) if self._port_edit.hasAcceptableInput() else None
+
+    def _checked_port(self) -> int | None:
+        """Return the port, or flag the field and return None if it is not 1-65535."""
+        port = self._port()
+        if port is None:
+            self._port_edit.setFocus()
+            self._port_edit.selectAll()
+            self._show_banner("SSH port must be between 1 and 65535.", is_error=True)
+        return port
+
     def _generate_device_id(self, host: str) -> str:
         """Create a clean device slug from hostname."""
         slug = re.sub(r"[^a-zA-Z0-9_-]", "-", host.strip().lower())
@@ -303,7 +330,9 @@ class AddRemoteDeviceDialog(QDialog):
             self._show_banner("API Client is not available.", is_error=True)
             return
 
-        port = self._port_spin.value()
+        port = self._checked_port()
+        if port is None:
+            return
         user = self._user_edit.text().strip() or None
         key = self._key_edit.text().strip() or None
         dev_id = f"test-{self._generate_device_id(host)}"
@@ -381,9 +410,11 @@ class AddRemoteDeviceDialog(QDialog):
             self._show_banner("API client unavailable.", is_error=True)
             return
 
+        port = self._checked_port()
+        if port is None:
+            return
         name = self._name_edit.text().strip() or self._name_edit.placeholderText() or host
         user = self._user_edit.text().strip() or None
-        port = self._port_spin.value()
         key = self._key_edit.text().strip() or None
         dev_id = self._generate_device_id(host)
 

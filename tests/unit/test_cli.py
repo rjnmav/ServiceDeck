@@ -10,12 +10,25 @@ from servicedeck.backend.remote.device_config import RemoteDevice
 from servicedeck.cli import main
 
 
-def test_cli_remote_subcommand_message(capsys: pytest.CaptureFixture) -> None:
-    """Invoking 'servicedeck remote' prints Phase 2 informational guidance."""
+def test_cli_no_subcommand_prints_help(capsys: pytest.CaptureFixture) -> None:
+    """A bare 'servicedeck' prints usage instead of starting (or crashing in) the backend."""
+    with patch("servicedeck.backend.main.main", return_value=0) as mock_backend:
+        exit_code = main([])
+    assert exit_code == 0
+    mock_backend.assert_not_called()
+    out = capsys.readouterr().out
+    assert "usage: servicedeck" in out
+    assert "backend" in out
+    assert "gui" in out
+
+
+def test_cli_remote_subcommand_prints_help(capsys: pytest.CaptureFixture) -> None:
+    """Invoking 'servicedeck remote' alone lists the remote subcommands."""
     exit_code = main(["remote"])
     assert exit_code == 0
-    captured = capsys.readouterr()
-    assert "Phase 2" in captured.err
+    out = capsys.readouterr().out
+    assert "usage: servicedeck remote" in out
+    assert "setup-key" in out
 
 
 def test_cli_backend_dispatches_with_defaults() -> None:

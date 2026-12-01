@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.metadata
+import re
 import shlex
 import zlib
 from dataclasses import dataclass
@@ -32,6 +34,35 @@ import servicedeck
 #: (``Requires-Python >= 3.10``) and ``@dataclass(slots=True)``. Bundled modules must
 #: not use newer features (``typing.Self``, ``ExceptionGroup``, ``asyncio.TaskGroup``...).
 MIN_REMOTE_PYTHON = (3, 10)
+
+_REQUIRES_PYTHON_FLOOR = re.compile(r">=\s*(\d+)\.(\d+)")
+
+
+def dbus_fast_python_floor() -> tuple[int, int] | None:
+    """Return the minimum Python declared by the installed ``dbus-fast`` (``Requires-Python``).
+
+    The bundle ships these ``dbus_fast`` sources to the remote host, where they run on the
+    host's own ``python3``: dbus-fast 5.1+ needs 3.11 (``asyncio.timeout``), for example.
+    Returns ``None`` when the distribution metadata is unavailable or has no ``>=`` floor.
+    """
+    try:
+        requires = importlib.metadata.metadata("dbus-fast").get("Requires-Python") or ""
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    match = _REQUIRES_PYTHON_FLOOR.search(requires)
+    return (int(match[1]), int(match[2])) if match else None
+
+
+def effective_min_remote_python() -> tuple[int, ...]:
+    """The Python version stage 1 enforces: ours or the bundled dbus-fast's, whichever is higher.
+
+    ``pyproject.toml`` caps dbus-fast so this stays at :data:`MIN_REMOTE_PYTHON`. If a newer
+    dbus-fast slips in anyway, older remotes get a clear "python3 >= X required" error instead
+    of failing inside dbus_fast (``tests/unit/test_agent_bundle.py`` checks the cap).
+    """
+    floor = dbus_fast_python_floor()
+    return max(MIN_REMOTE_PYTHON, floor) if floor else MIN_REMOTE_PYTHON
+
 
 #: Files/directories (relative to the ``servicedeck`` package) the agent imports.
 #: Directories are included recursively. Keep this free of anything that imports
@@ -215,9 +246,10 @@ def get_agent_payload(argv: tuple[str, ...] = ()) -> AgentPayload:
 
 def stage1_source() -> str:
     """Return the stage-1 loader source."""
+    min_version = effective_min_remote_python()
     return _STAGE1_SOURCE.format(
-        min_version=MIN_REMOTE_PYTHON,
-        min_str=".".join(map(str, MIN_REMOTE_PYTHON)),
+        min_version=min_version,
+        min_str=".".join(map(str, min_version)),
         prefix=_BUNDLE_FILENAME_PREFIX,
     )
 
@@ -242,6 +274,8 @@ __all__ = [
     "build_payload",
     "build_stage2",
     "collect_agent_sources",
+    "dbus_fast_python_floor",
+    "effective_min_remote_python",
     "get_agent_payload",
     "stage1_command",
     "stage1_source",

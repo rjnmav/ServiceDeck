@@ -132,6 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
         "remote",
         help="Manage remote ServiceDeck instances over SSH",
     )
+    remote_parser.set_defaults(_remote_parser=remote_parser)
     remote_subparsers = remote_parser.add_subparsers(dest="remote_subcommand")
 
     # remote add
@@ -190,11 +191,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.subcommand == "remote":
         if args.remote_subcommand is None:
-            print(
-                "ServiceDeck 2.0 remote trusted management is part of Phase 2 (SSH tunnels and persistent authorization).",
-                file=sys.stderr,
-            )
-            print("Run 'servicedeck remote --help' for available commands.", file=sys.stderr)
+            args._remote_parser.print_help()
             return 0
 
         from servicedeck.backend.remote.device_config import DeviceConfigManager, RemoteDevice
@@ -269,8 +266,11 @@ def main(argv: list[str] | None = None) -> int:
         gui_args.extend(unknown)
         return gui_main(gui_args)
 
-    if args.subcommand == "backend" or args.subcommand is None:
-        # Default to running the backend if no subcommand is given
+    if args.subcommand is None:
+        parser.print_help()
+        return 0
+
+    if args.subcommand == "backend":
         from servicedeck.backend.main import main as backend_main
 
         # Pass remaining arguments to backend

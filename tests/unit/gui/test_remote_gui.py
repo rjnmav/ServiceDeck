@@ -301,3 +301,56 @@ def test_add_remote_device_dialog_inline_validation_non_shifting(qapp: Any) -> N
 
     dlg._host_edit.setText("10.0.0.5")
     assert dlg._banner_stack.currentIndex() == 0
+
+
+def _save_with_port(qapp: Any, monkeypatch: Any, port_text: str | None) -> MagicMock:
+    """Fill the add-host dialog, press save, and return the captured run_async_task mock."""
+    from servicedeck.gui.views.dialogs import add_remote_device_dialog as module
+
+    run_task = MagicMock()
+    monkeypatch.setattr(module, "run_async_task", run_task)
+    dlg = AddRemoteDeviceDialog(client=MagicMock(spec=ServiceDeckClient))
+    dlg._host_edit.setText("10.0.0.5")
+    if port_text is not None:
+        dlg._port_edit.setText(port_text)
+    dlg._on_save_clicked()
+    qapp.processEvents()
+    run_task.dialog = dlg
+    return run_task
+
+
+def test_add_remote_device_dialog_port_defaults_to_22(qapp: Any, monkeypatch: Any) -> None:
+    run_task = _save_with_port(qapp, monkeypatch, None)
+    assert run_task.dialog._port_edit.text() == "22"
+    assert run_task.call_args.kwargs["port"] == 22
+
+
+def test_add_remote_device_dialog_port_is_editable(qapp: Any, monkeypatch: Any) -> None:
+    assert _save_with_port(qapp, monkeypatch, "2222").call_args.kwargs["port"] == 2222
+    assert _save_with_port(qapp, monkeypatch, "").call_args.kwargs["port"] == 22
+
+
+def test_add_remote_device_dialog_rejects_out_of_range_port(qapp: Any, monkeypatch: Any) -> None:
+    run_task = _save_with_port(qapp, monkeypatch, "0")
+    run_task.assert_not_called()
+    assert "between 1 and 65535" in run_task.dialog._status_banner.text()
+
+
+def test_add_remote_device_dialog_port_field_fits_its_text(qapp: Any) -> None:
+    """Regression: under Qt 6.12 the themed QSpinBox squeezed its editor to 1px (port hidden)."""
+    from servicedeck.gui.resources.theme import load_stylesheet
+
+    previous = qapp.styleSheet()
+    qapp.setStyleSheet(load_stylesheet("dark"))
+    try:
+        dlg = AddRemoteDeviceDialog()
+        dlg.show()
+        qapp.processEvents()
+        edit = dlg._port_edit
+        metrics = edit.fontMetrics()
+        assert edit.isVisible()
+        assert edit.width() >= metrics.horizontalAdvance("65535") + 20
+        assert edit.height() >= metrics.height()
+        dlg.close()
+    finally:
+        qapp.setStyleSheet(previous)
