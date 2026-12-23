@@ -1,0 +1,43 @@
+# Lint, format-check, and test every pull request.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: System libraries for Qt and D-Bus
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Install dependencies
+        run: uv sync --locked --python 3.12 --extra dev
+
+      - name: Lint
+        run: uv run --no-sync ruff check src tests packaging
+
+      - name: Check formatting
+        run: uv run --no-sync ruff format --check src tests packaging
+
+      - name: Run tests
+        run: uv run --no-sync pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
