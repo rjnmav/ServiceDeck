@@ -48,8 +48,8 @@ systemd. It uses `dbus-fast` and never shells out to `systemctl`.
 
 | Operation | D-Bus |
 |---|---|
-| List | `ListUnits` / `ListUnitFiles` on the manager, filtered to `.service` |
-| Details, resources, health | `LoadUnit` then `org.freedesktop.DBus.Properties.GetAll` on the unit and service interfaces (`MemoryCurrent`, `CPUUsageNSec`, `IOReadBytes`, `TasksCurrent`, `MainPID`, `NRestarts`, `Result`, `ExecMain*`, `StateChangeTimestamp`, …) |
+| List | `ListUnits` / `ListUnitFiles` on the manager, filtered by requested unit types (default `.service`; supports `.timer`, `.socket`, `.target`) |
+| Details, resources, health | `LoadUnit` then `org.freedesktop.DBus.Properties.GetAll` on the unit interface plus the type-specific interface (`Service`, `Timer`, or `Socket`; targets query `Unit` only) |
 | Start/stop/restart/reload | `StartUnit`, `StopUnit`, `RestartUnit`, `ReloadUnit` |
 | Enable/disable, mask/unmask | `EnableUnitFiles`, `DisableUnitFiles`, `MaskUnitFiles`, `UnmaskUnitFiles` |
 | Daemon reload | `Reload` |

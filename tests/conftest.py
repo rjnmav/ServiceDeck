@@ -19,6 +19,7 @@ from servicedeck.backend.models.service import (
     Service,
     ServiceEvent,
     ServiceResourceUsage,
+    is_supported_unit_name,
     normalize_service_name,
     validate_scope,
 )
@@ -123,10 +124,17 @@ class FakeSystemdAdapter:
         valid_scope = validate_scope(scope)
         return self.healthy_scopes.get(valid_scope, True)
 
-    async def list_services(self, scope: str = "user") -> list[Service]:
+    async def list_services(
+        self, scope: str = "user", unit_types: tuple[str, ...] | None = None
+    ) -> list[Service]:
         valid_scope = validate_scope(scope)
+        allowed = ("service",) if unit_types is None else unit_types
         self.calls.append(("list_services", "*", valid_scope))
-        matching = [s for (s_scope, _), s in self._services.items() if s_scope == valid_scope]
+        matching = [
+            s
+            for (s_scope, _), s in self._services.items()
+            if s_scope == valid_scope and is_supported_unit_name(s.name, allowed)
+        ]
         return sorted(matching, key=lambda s: s.name)
 
     async def get_service(self, name: str, scope: str = "user") -> Service:
@@ -455,12 +463,21 @@ class FakeSystemdAdapter:
 
         return f"Mar 22 10:00:00 test-host {clean}[1234]: Started {clean}.\nMar 22 10:00:01 test-host {clean}[1234]: Service is running smoothly.\n"
 
-    async def watch_services(self, scope: str = "user") -> AsyncIterator[ServiceEvent]:
+    async def watch_services(
+        self, scope: str = "user", unit_types: tuple[str, ...] | None = None
+    ) -> AsyncIterator[ServiceEvent]:
         valid_scope = validate_scope(scope)
+        allowed = ("service",) if unit_types is None else unit_types
         self.calls.append(("watch_services", "*", valid_scope))
         try:
             yield ServiceEvent(kind="ready", scope=valid_scope)
             for event in self.watch_events:
+                if (
+                    event.kind in ("changed", "removed")
+                    and event.name
+                    and not is_supported_unit_name(event.name, allowed)
+                ):
+                    continue
                 yield event
             if self.stream_error is not None:
                 raise self.stream_error

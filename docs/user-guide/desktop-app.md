@@ -44,14 +44,16 @@ The window title shows the current host ("Local System" or "Name (hostname)").
 
 ## Service list
 
-The header shows the context ("User Services" / "System Services"), a **live** indicator, and:
+The header shows the context (for example "User Services" or "System Timers"), a **live**
+indicator, and:
 - **Refresh** (F5) and **New Service** (opens the [create dialog](unit-files.md#creating-a-service));
+- a **unit-type switcher** (`Services`, `Timers`, `Sockets`, `Targets`, `All Units`);
 - a search box (Ctrl+F) that matches names and descriptions;
 - filter chips with counts: **All**, **Active**, **Failed**, **Inactive**.
 
-The table has three columns: **Service** (name and description), **Status** (active state)
-and **Startup** (enabled, disabled, static, masked, …). A bell marks services you
-[watch](#failure-notifications).
+The table has three columns: **Service** (name, description, and a compact type badge for
+non-service units), **Status** (active state) and **Startup** (enabled, disabled, static,
+masked, …). A bell marks services you [watch](#failure-notifications).
 
 ### Live updates
 
@@ -87,15 +89,20 @@ description and state, the **Start**, **Restart** and **Stop** buttons, and a **
 
 ### Overview tab
 
-- **Live resources:** CPU, Memory, Main Process (PID), Tasks/Threads, Uptime, Running Since,
-  Disk Read, Disk Write. CPU and disk values are rates computed between refreshes (every
-  2 seconds by default).
+- **Live resources** (for `.service` units): CPU, Memory, Main Process (PID), Tasks/Threads,
+  Uptime, Running Since, Disk Read, Disk Write. CPU and disk values are rates computed between
+  refreshes (every 2 seconds by default).
+- **Timer Schedule** (for `.timer` units): Next Run, Last Trigger, Persistent, and clickable
+  **Triggers** links to jump to the triggered service.
+- **Socket Listeners** (for `.socket` units): Listen endpoints, Connections, Accepted, and
+  clickable **Triggers** links to jump to the triggered service.
 - **Health:** Restarts (how often systemd restarted it automatically, highlighted when not
   zero), Last Exit (for example `exited, status=203/EXEC` or `killed, signal=SEGV`), Result
   (`success`, `exit-code`, `signal`, `timeout`, …), and for failed services how long ago it
   failed.
 - **Notify me if this service fails:** see [Failure notifications](#failure-notifications).
-- **Unit details:** Sub State, Load State, Scope, Unit Path.
+- **Unit details:** Sub State, Load State, Scope, Unit Path, and clickable **Triggered By**
+  links when a timer or socket triggers the unit.
 
 ### Logs tab
 

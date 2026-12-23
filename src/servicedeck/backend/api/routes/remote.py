@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from servicedeck.backend.api.dependencies import RemoteManagerDep
 from servicedeck.backend.api.sse import log_lines_response, service_events_response
+from servicedeck.backend.models.service import resolve_unit_types
 from servicedeck.backend.schemas.service import (
     CreateServiceRequest,
     CreateServiceResponse,
@@ -34,8 +35,20 @@ async def list_remote_services(
     device_id: str,
     remote_manager: RemoteManagerDep,
     scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
+    unit_type: Annotated[
+        str | None,
+        Query(
+            description="Unit type filter: 'service', 'timer', 'socket', 'target', or 'all'.",
+        ),
+    ] = None,
 ) -> list[ServiceResponse]:
-    services = await remote_manager.list_services(device_id=device_id, scope=scope)
+    unit_types = resolve_unit_types(unit_type)
+    if unit_type is None:
+        services = await remote_manager.list_services(device_id=device_id, scope=scope)
+    else:
+        services = await remote_manager.list_services(
+            device_id=device_id, scope=scope, unit_types=unit_types
+        )
     return [ServiceResponse.from_domain(svc) for svc in services]
 
 
@@ -406,9 +419,20 @@ async def stream_remote_events(
     device_id: str,
     remote_manager: RemoteManagerDep,
     scope: Annotated[str | None, Query(description="Scope ('user' or 'system')")] = None,
+    unit_type: Annotated[
+        str | None,
+        Query(
+            description="Unit type to watch: 'service', 'timer', 'socket', 'target', or 'all'.",
+        ),
+    ] = None,
 ) -> StreamingResponse:
+    unit_types = resolve_unit_types(unit_type)
+    if unit_type is None:
+        return await service_events_response(
+            remote_manager.watch_services(device_id=device_id, scope=scope)
+        )
     return await service_events_response(
-        remote_manager.watch_services(device_id=device_id, scope=scope)
+        remote_manager.watch_services(device_id=device_id, scope=scope, unit_types=unit_types)
     )
 
 

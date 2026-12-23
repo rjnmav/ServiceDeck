@@ -70,7 +70,7 @@ Every method accepts `scope` (`user` or `system`) in `params`.
 
 | Method | Params | Result |
 |---|---|---|
-| `service.list` | `scope` | list of services |
+| `service.list` | `scope`, optional `unit_types` | list of units |
 | `service.get` | `name` | service |
 | `service.start`, `.stop`, `.restart`, `.reload`, `.enable`, `.disable`, `.mask`, `.unmask` | `name` | operation result |
 | `daemon.reload` | | |
@@ -82,7 +82,7 @@ Every method accepts `scope` (`user` or `system`) in `params`.
 | `service.override.revert` | `name` | `{"removed": [paths]}` |
 | `service.create` | `name`, `content`, `overwrite` | `{"path"}` |
 | `health.check` | | `{"healthy"}` |
-| `stream.services` | | stream (see below) |
+| `stream.services` | `scope`, optional `unit_types` | stream (see below) |
 | `stream.logs` | `name`, `lines` | stream |
 
 An unknown method returns `INVALID_PARAMS`.

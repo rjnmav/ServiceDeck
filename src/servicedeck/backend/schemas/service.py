@@ -244,6 +244,29 @@ class ResourceUsageResponse(BaseModel):
     state_change_timestamp: int | None = Field(
         default=None, description="Microseconds since epoch of the last ActiveState change"
     )
+    triggers: list[str] = Field(
+        default_factory=list, description="Units triggered by this unit (timers/sockets)"
+    )
+    triggered_by: list[str] = Field(
+        default_factory=list, description="Units that trigger this unit"
+    )
+    next_elapse_realtime: int | None = Field(
+        default=None, description="Timer next wall-clock elapse time (microseconds since epoch)"
+    )
+    next_elapse_monotonic: int | None = Field(
+        default=None, description="Timer next monotonic elapse time (microseconds since boot)"
+    )
+    last_trigger_timestamp: int | None = Field(
+        default=None, description="Timer last trigger time (microseconds since epoch)"
+    )
+    persistent: bool | None = Field(
+        default=None, description="Whether missed timer runs are triggered on boot"
+    )
+    listen: list[str] = Field(
+        default_factory=list, description="Socket listen endpoints (type: address)"
+    )
+    n_accepted: int | None = Field(default=None, description="Total accepted socket connections")
+    n_connections: int | None = Field(default=None, description="Currently open socket connections")
 
     @classmethod
     def from_domain(cls, usage: ServiceResourceUsage) -> "ResourceUsageResponse":
@@ -267,6 +290,15 @@ class ResourceUsageResponse(BaseModel):
             exec_main_status=usage.exec_main_status,
             exec_main_exit_timestamp=usage.exec_main_exit_timestamp_usec,
             state_change_timestamp=usage.state_change_timestamp_usec,
+            triggers=list(usage.triggers),
+            triggered_by=list(usage.triggered_by),
+            next_elapse_realtime=usage.next_elapse_usec_realtime,
+            next_elapse_monotonic=usage.next_elapse_usec_monotonic,
+            last_trigger_timestamp=usage.last_trigger_usec,
+            persistent=usage.persistent,
+            listen=list(usage.listen),
+            n_accepted=usage.n_accepted,
+            n_connections=usage.n_connections,
         )
 
 

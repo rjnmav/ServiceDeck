@@ -172,11 +172,16 @@ class AsyncServiceDeckClient:
         self,
         scope: str | None = None,
         device_id: str | None = None,
+        unit_type: str | None = None,
     ) -> list[Service]:
-        """List systemd services for the local machine or target remote device."""
-        params = {"scope": scope} if scope is not None else None
+        """List systemd units for the local machine or target remote device."""
+        params: dict[str, Any] = {}
+        if scope is not None:
+            params["scope"] = scope
+        if unit_type is not None:
+            params["unit_type"] = unit_type
         endpoint = self._resolve_path("/services", device_id=device_id)
-        data = await self.transport.request("GET", endpoint, params=params)
+        data = await self.transport.request("GET", endpoint, params=params or None)
         return [Service.from_dict(item) for item in data]
 
     async def get_service(

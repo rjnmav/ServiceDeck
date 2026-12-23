@@ -97,6 +97,7 @@ class MainWindow(QMainWindow):
 
         self._current_theme: str = prefs.theme
         self._current_scope = "user"
+        self._current_unit_type = "service"
         self._current_device_id: str | None = None
         self._devices: list[RemoteDevice] = []
         self._is_busy = False
@@ -109,9 +110,9 @@ class MainWindow(QMainWindow):
         self._window_maximized: bool = prefs.window_maximized
         self._saved_splitter_sizes: list[int] | None = prefs.splitter_sizes
 
-        # Live updates: one event stream for the shown (device, scope).
+        # Live updates: one event stream for the shown (device, scope, unit_type).
         self._live_worker: StreamWorker | None = None
-        self._live_key: tuple[str | None, str] | None = None
+        self._live_key: tuple[str | None, str, str] | None = None
         self._live_connected = False
         self._live_failures = 0
         self._retired_workers: dict[int, StreamWorker] = {}
@@ -309,6 +310,7 @@ class MainWindow(QMainWindow):
         self._toolbar.active_state_filter_changed.connect(
             self._filter_model.set_active_state_filter
         )
+        self._toolbar.unit_type_changed.connect(self._on_unit_type_changed)
 
         # Right Inspector Drawer
         self._detail_panel.action_requested.connect(self._on_inspector_action)
@@ -316,6 +318,7 @@ class MainWindow(QMainWindow):
         self._detail_panel.edit_override_requested.connect(self._on_edit_override_requested)
         self._detail_panel.watch_toggled.connect(self._on_watch_toggled)
         self._detail_panel.revert_requested.connect(self._on_revert_requested)
+        self._detail_panel.navigate_to_unit_requested.connect(self._on_navigate_to_unit)
 
         # Table Selection & Context Menu
         sel_model = self._table_view.selectionModel()
@@ -352,28 +355,106 @@ class MainWindow(QMainWindow):
 
         run_async_task(task, on_success=on_success, on_error=on_error)
 
+    def _unit_type_param(self) -> str | None:
+        return self._current_unit_type if self._current_unit_type != "service" else None
+
+    def _unit_noun(self, count: int) -> str:
+        nouns = {
+            "service": ("service", "services"),
+            "timer": ("timer", "timers"),
+            "socket": ("socket", "sockets"),
+            "target": ("target", "targets"),
+            "all": ("unit", "units"),
+        }
+        singular, plural = nouns.get(self._current_unit_type, ("service", "services"))
+        return singular if count == 1 else plural
+
+    def _on_unit_type_changed(self, unit_type: str) -> None:
+        if unit_type == self._current_unit_type:
+            return
+        self._current_unit_type = unit_type
+        self._toolbar.set_unit_type(unit_type)
+        self._update_context_header()
+        self.request_service_list()
+
+    def _on_navigate_to_unit(self, unit_name: str) -> None:
+        """Select a linked unit (e.g. a timer's triggered service), switching tabs if needed."""
+        from servicedeck.api_client.models.service import unit_type_from_name
+
+        target_type = unit_type_from_name(unit_name)
+        if self._current_unit_type not in (target_type, "all"):
+            self._current_unit_type = target_type
+            self._toolbar.set_unit_type(target_type)
+            self._update_context_header()
+            self._select_unit_after_load(unit_name)
+            return
+        self._select_unit_in_table(unit_name)
+
+    def _select_unit_in_table(self, unit_name: str) -> bool:
+        for proxy_row in range(self._filter_model.rowCount()):
+            idx = self._filter_model.index(proxy_row, ServiceTableModel.COL_SERVICE)
+            if idx.data(Qt.ItemDataRole.DisplayRole) == unit_name:
+                self._table_view.selectRow(proxy_row)
+                self._table_view.scrollTo(idx)
+                return True
+        return False
+
+    def _select_unit_after_load(self, unit_name: str) -> None:
+        device_id = self._current_device_id
+        scope = self._current_scope
+        unit_type = self._current_unit_type
+        param = unit_type if unit_type != "service" else None
+
+        def task() -> list[Service]:
+            return (
+                self.client.list_services(scope=scope, device_id=device_id, unit_type=param)
+                if param is not None
+                else self.client.list_services(scope=scope, device_id=device_id)
+            )
+
+        def on_success(services: list[Service]) -> None:
+            if (device_id, scope, unit_type) != (
+                self._current_device_id,
+                self._current_scope,
+                self._current_unit_type,
+            ):
+                return
+            self._populate_table(services)
+            self._select_unit_in_table(unit_name)
+            self._ensure_live_updates()
+
+        run_async_task(task, on_success=on_success, on_error=lambda _msg, _exc: None)
+
     def request_service_list(self) -> None:
-        """Fetch updated service list for the current scope and target host."""
+        """Fetch updated unit list for the current scope, unit type, and target host."""
         if self._is_busy:
             return
 
         device_id = self._current_device_id
         scope = self._current_scope
+        unit_type = self._unit_type_param()
 
         def task() -> list[Service]:
+            if unit_type is not None:
+                return self.client.list_services(
+                    scope=scope, device_id=device_id, unit_type=unit_type
+                )
             return self.client.list_services(scope=scope, device_id=device_id)
 
         def on_start() -> None:
             self._is_busy = True
             host_label = self._get_host_display_name()
-            self.set_status(f"Refreshing {scope} services on {host_label}...")
+            self.set_status(f"Refreshing {scope} {self._unit_noun(2)} on {host_label}...")
 
         def on_success(services: list[Service]) -> None:
             self._is_busy = False
             self._onboarding_steps = 0
             self._populate_table(services)
             host_label = self._get_host_display_name()
-            self.set_status(f"Loaded {len(services)} services ({host_label})", success=True)
+            self.set_status(
+                f"Loaded {len(services)} {self._unit_noun(len(services))} ({host_label})",
+                success=True,
+            )
             self._ensure_live_updates()
 
         def on_error(msg: str, exc: Any) -> None:
@@ -410,10 +491,12 @@ class MainWindow(QMainWindow):
         counts = self._table_model.state_counts()
         self._toolbar.update_counts(counts)
         total = counts.get("all", 0)
-        self._count_label.setText(f"{total} service{'s' if total != 1 else ''}")
+        self._count_label.setText(f"{total} {self._unit_noun(total)}")
 
     def _update_context_header(self) -> None:
-        self._toolbar.set_context(self._get_host_display_name(), self._current_scope)
+        self._toolbar.set_context(
+            self._get_host_display_name(), self._current_scope, self._current_unit_type
+        )
         self._update_window_title()
         self._refresh_watch_marks()
 
@@ -715,6 +798,7 @@ class MainWindow(QMainWindow):
         self._toolbar.clear_filters()
 
         device_id = self._current_device_id
+        unit_type = self._unit_type_param()
 
         def task() -> tuple[str, list[Service]]:
             if device_id is None:
@@ -722,7 +806,13 @@ class MainWindow(QMainWindow):
                 active_scope = scope_info.active_scope
             else:
                 active_scope = new_scope
-            services = self.client.list_services(scope=active_scope, device_id=device_id)
+            services = (
+                self.client.list_services(
+                    scope=active_scope, device_id=device_id, unit_type=unit_type
+                )
+                if unit_type is not None
+                else self.client.list_services(scope=active_scope, device_id=device_id)
+            )
             return active_scope, services
 
         def on_start() -> None:
@@ -763,18 +853,24 @@ class MainWindow(QMainWindow):
         return self._live_connected
 
     def _ensure_live_updates(self) -> None:
-        """Watch the shown (device, scope) for changes, replacing any other stream."""
-        key = (self._current_device_id, self._current_scope)
+        """Watch the shown (device, scope, unit_type) for changes, replacing any other stream."""
+        unit_type = self._current_unit_type
+        key = (self._current_device_id, self._current_scope, unit_type)
         if self._live_worker is not None and self._live_key == key:
             return
         self._stop_live_updates()
         self._live_retry_timer.stop()
         self._live_key = key
-        device_id, scope = key
+        device_id, scope, active_type = key
+        type_param = active_type if active_type != "service" else None
         client = self.client
-        worker = StreamWorker(
-            lambda: client.watch_services(scope=scope, device_id=device_id), name="events"
-        )
+
+        def open_stream() -> Any:
+            if type_param is not None:
+                return client.watch_services(scope=scope, device_id=device_id, unit_type=type_param)
+            return client.watch_services(scope=scope, device_id=device_id)
+
+        worker = StreamWorker(open_stream, name="events")
         worker.signals.item.connect(self._on_live_event)
         worker.signals.failed.connect(self._on_live_failed)
         worker.signals.finished.connect(self._on_live_finished)
@@ -848,11 +944,20 @@ class MainWindow(QMainWindow):
             self.request_service_list()
 
     def _refresh_in_place(self) -> None:
-        """Re-list services and merge them into the table, keeping the selection."""
-        device_id, scope = self._current_device_id, self._current_scope
+        """Re-list units and merge them into the table, keeping the selection."""
+        device_id, scope, unit_type = (
+            self._current_device_id,
+            self._current_scope,
+            self._current_unit_type,
+        )
+        type_param = unit_type if unit_type != "service" else None
 
         def on_success(services: list[Service]) -> None:
-            if (device_id, scope) != (self._current_device_id, self._current_scope):
+            if (device_id, scope, unit_type) != (
+                self._current_device_id,
+                self._current_scope,
+                self._current_unit_type,
+            ):
                 return
             self._table_model.merge_services(services)
             self._update_counts()
@@ -861,13 +966,15 @@ class MainWindow(QMainWindow):
             if service is not None:
                 self._detail_panel.update_service_state(service)
 
-        run_async_task(
-            self.client.list_services,
-            scope=scope,
-            device_id=device_id,
-            on_success=on_success,
-            on_error=lambda msg, _exc: None,
-        )
+        kwargs: dict[str, Any] = {
+            "scope": scope,
+            "device_id": device_id,
+            "on_success": on_success,
+            "on_error": lambda msg, _exc: None,
+        }
+        if type_param is not None:
+            kwargs["unit_type"] = type_param
+        run_async_task(self.client.list_services, **kwargs)
 
     def closeEvent(self, event: Any) -> None:
         """Persist workspace preferences and close live streams before exit."""

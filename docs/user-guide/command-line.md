@@ -19,24 +19,29 @@ Every service command takes the same options to choose the target:
 | `--url URL` | A specific backend (`unix:///path` or `http://host:port`) | `$SERVICEDECK_BACKEND_URL`, else the per-user socket |
 
 The scope is always explicit: commands use the user scope unless you pass `--system`, whatever
-the desktop app shows. Service names may omit `.service`.
+the desktop app shows. Supported unit suffixes (`.service`, `.timer`, `.socket`, `.target`) are
+preserved; bare names default to `.service`.
 
 ## Listing and inspecting
 
 ```bash
 servicedeck list                         # all user services
 servicedeck list --system                # all system services
+servicedeck list --type timer --system   # system timers (also: socket, target, all)
 servicedeck list 'ng*' --system          # glob filter on the name
 servicedeck list --system --failed       # only failed (or --active)
 servicedeck status nginx --system        # details, health and the last 10 log lines
+servicedeck status apt-daily.timer --system -n 0  # timer schedule and triggered unit
 servicedeck status nginx --system -n 50  # ... the last 50 lines (0: none)
 ```
 
 `list` prints a table with `UNIT`, `ACTIVE`, `SUB`, `ENABLED` and `DESCRIPTION`. `status`
 prints a `systemctl status` style summary: **Loaded** (load state, unit path, startup state),
 **Active** (state and since when), **Scope**, and for a running service **Main PID**,
-**Tasks**, **Memory** and **CPU**. It adds health rows when they apply: **Failed** (result and
-since when), **Last exit** and **Restarts**. The recent log lines come last.
+**Tasks**, **Memory** and **CPU**. For timers and sockets it shows schedule or listener details
+plus **Triggers** / **Triggered by** relationships. It adds health rows when they apply:
+**Failed** (result and since when), **Last exit** and **Restarts**. The recent log lines come
+last.
 
 ## Controlling services
 

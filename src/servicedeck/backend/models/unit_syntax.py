@@ -11,7 +11,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-KNOWN_SECTIONS = frozenset({"Unit", "Service", "Install"})
+KNOWN_SECTIONS = frozenset({"Unit", "Service", "Timer", "Socket", "Install"})
+
+REQUIRED_SECTIONS_BY_TYPE: dict[str, tuple[str, ...]] = {
+    "service": ("Unit", "Service"),
+    "timer": ("Unit", "Timer"),
+    "socket": ("Unit", "Socket"),
+    "target": ("Unit",),
+}
 
 _SECTION = re.compile(r"^\[(?P<name>[^\[\]]*)\]$")
 _KEY = re.compile(r"^[A-Za-z0-9_\-]+$")
@@ -38,7 +45,9 @@ def is_effectively_empty(text: str) -> bool:
     )
 
 
-def check_unit_text(text: str, *, drop_in: bool = False) -> UnitSyntaxReport:
+def check_unit_text(
+    text: str, *, drop_in: bool = False, unit_type: str = "service"
+) -> UnitSyntaxReport:
     """Check ``text`` line by line. ``drop_in`` relaxes the required-section rules."""
     report = UnitSyntaxReport()
     section: str | None = None
@@ -94,11 +103,18 @@ def check_unit_text(text: str, *, drop_in: bool = False) -> UnitSyntaxReport:
         continuing = line.endswith("\\")
 
     if not drop_in and not report.empty:
-        for required in ("Unit", "Service"):
+        required_sections = REQUIRED_SECTIONS_BY_TYPE.get(unit_type, ("Unit", "Service"))
+        for required in required_sections:
             if required not in seen:
-                report.errors.append(f"A service unit needs a [{required}] section.")
+                report.errors.append(f"A {unit_type} unit needs a [{required}] section.")
 
     return report
 
 
-__all__ = ["KNOWN_SECTIONS", "UnitSyntaxReport", "check_unit_text", "is_effectively_empty"]
+__all__ = [
+    "KNOWN_SECTIONS",
+    "REQUIRED_SECTIONS_BY_TYPE",
+    "UnitSyntaxReport",
+    "check_unit_text",
+    "is_effectively_empty",
+]

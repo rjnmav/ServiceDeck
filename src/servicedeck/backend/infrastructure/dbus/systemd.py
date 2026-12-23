@@ -23,11 +23,15 @@ from servicedeck.backend.exceptions import (
 from servicedeck.backend.infrastructure.dbus.config import DbusSettingsLike
 from servicedeck.backend.infrastructure.dbus.connection import DbusConnectionManager
 from servicedeck.backend.models.service import (
+    DEFAULT_UNIT_TYPE,
     Service,
     ServiceEvent,
     ServiceResourceUsage,
+    is_supported_unit_name,
     normalize_service_name,
+    unit_type_from_name,
     validate_scope,
+    validate_unit_type,
 )
 from servicedeck.backend.models.unit_files import (
     DEFAULT_DROP_IN,
@@ -38,7 +42,7 @@ from servicedeck.backend.models.unit_files import (
     is_valid_drop_in_name,
     writable_unit_dir,
 )
-from servicedeck.backend.models.unit_syntax import check_unit_text
+from servicedeck.backend.models.unit_syntax import REQUIRED_SECTIONS_BY_TYPE, check_unit_text
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +63,10 @@ def unit_name_from_path(path: str) -> str | None:
 class SystemdAdapter(Protocol):
     """Protocol defining the interface for interacting with systemd."""
 
-    async def list_services(self, scope: str = "user") -> list[Service]:
-        """List all discovered systemd services for the specified scope."""
+    async def list_services(
+        self, scope: str = "user", unit_types: tuple[str, ...] | None = None
+    ) -> list[Service]:
+        """List all discovered systemd units matching ``unit_types`` for the specified scope."""
         ...
 
     async def get_service(self, name: str, scope: str = "user") -> Service:
@@ -139,8 +145,10 @@ class SystemdAdapter(Protocol):
         """Check if systemd D-Bus interface is accessible for the specified scope."""
         ...
 
-    def watch_services(self, scope: str = "user") -> AsyncIterator[ServiceEvent]:
-        """Yield live service changes; the first event is always ``ready``."""
+    def watch_services(
+        self, scope: str = "user", unit_types: tuple[str, ...] | None = None
+    ) -> AsyncIterator[ServiceEvent]:
+        """Yield live unit changes; the first event is always ``ready``."""
         ...
 
     def follow_service_logs(
@@ -162,6 +170,9 @@ class DbusSystemdAdapter:
     PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties"
     UNIT_INTERFACE = "org.freedesktop.systemd1.Unit"
     SERVICE_INTERFACE = "org.freedesktop.systemd1.Service"
+    TIMER_INTERFACE = "org.freedesktop.systemd1.Timer"
+    SOCKET_INTERFACE = "org.freedesktop.systemd1.Socket"
+    TARGET_INTERFACE = "org.freedesktop.systemd1.Target"
     UNAVAILABLE_COUNTER = 18446744073709551615
     DBUS_BUS_NAME = "org.freedesktop.DBus"
     DBUS_OBJECT_PATH = "/org/freedesktop/DBus"
@@ -279,9 +290,16 @@ class DbusSystemdAdapter:
             logger.debug("[%s] Health check failed: %s", valid_scope, exc)
             return False
 
-    async def list_services(self, scope: str = "user") -> list[Service]:
-        """Discover systemd services by combining loaded units and installed unit files for scope."""
+    async def list_services(
+        self, scope: str = "user", unit_types: tuple[str, ...] | None = None
+    ) -> list[Service]:
+        """Discover systemd units by combining loaded units and installed unit files for scope."""
         valid_scope = validate_scope(scope)
+        allowed_types = (
+            (DEFAULT_UNIT_TYPE,)
+            if unit_types is None
+            else tuple(validate_unit_type(t) for t in unit_types)
+        )
         try:
             bus = await self._connection_manager.get_bus(valid_scope)
 
@@ -310,7 +328,9 @@ class DbusSystemdAdapter:
             unit_file_states: dict[str, str] = {}
             if files_reply.message_type == MessageType.METHOD_RETURN and files_reply.body:
                 for file_path, file_state in files_reply.body[0]:
-                    if isinstance(file_path, str) and file_path.endswith(".service"):
+                    if isinstance(file_path, str) and is_supported_unit_name(
+                        file_path, allowed_types
+                    ):
                         unit_file_states[os.path.basename(file_path)] = str(file_state)
 
             discovered: dict[str, Service] = {}
@@ -319,7 +339,7 @@ class DbusSystemdAdapter:
             if units_reply.body and len(units_reply.body) > 0:
                 for unit_data in units_reply.body[0]:
                     name = str(unit_data[0])
-                    if not name.endswith(".service"):
+                    if not is_supported_unit_name(name, allowed_types):
                         continue
 
                     description = str(unit_data[1]) if len(unit_data) > 1 else ""
@@ -924,10 +944,30 @@ class DbusSystemdAdapter:
             raise self._permission_error("revert", normalized_name, directory) from exc
         return await self._remove_drop_ins(normalized_name, valid_scope, files)
 
+    @staticmethod
+    def _unwrap_str_tuple(val_obj: Any) -> tuple[str, ...]:
+        """Extract a tuple of non-empty strings from a D-Bus Variant string array."""
+        if val_obj is None:
+            return ()
+        raw = getattr(val_obj, "value", val_obj)
+        if not isinstance(raw, (list, tuple)):
+            return ()
+        return tuple(str(item) for item in raw if item)
+
+    @staticmethod
+    def _unwrap_bool(val_obj: Any) -> bool | None:
+        if val_obj is None:
+            return None
+        raw = getattr(val_obj, "value", val_obj)
+        if isinstance(raw, bool):
+            return raw
+        return None
+
     async def get_service_resources(self, name: str, scope: str = "user") -> ServiceResourceUsage:
-        """Retrieve runtime resource metrics for an active service."""
+        """Retrieve runtime resource metrics, health, and type-specific info for a unit."""
         valid_scope = validate_scope(scope)
         normalized_name = normalize_service_name(name)
+        unit_type = unit_type_from_name(normalized_name) or DEFAULT_UNIT_TYPE
 
         try:
             bus = await self._connection_manager.get_bus(valid_scope)
@@ -950,19 +990,8 @@ class DbusSystemdAdapter:
 
             active_enter_timestamp = self._timestamp(unit_props.get("ActiveEnterTimestamp"))
             state_change_timestamp = self._timestamp(unit_props.get("StateChangeTimestamp"))
-
-            # 2. Query Service properties
-            svc_reply = await bus.call(
-                Message(
-                    destination=self.SYSTEMD_BUS_NAME,
-                    path=unit_path,
-                    interface=self.PROPERTIES_INTERFACE,
-                    member="GetAll",
-                    signature="s",
-                    body=[self.SERVICE_INTERFACE],
-                )
-            )
-            svc_props = svc_reply.body[0] if svc_reply.body else {}
+            triggers = self._unwrap_str_tuple(unit_props.get("Triggers"))
+            triggered_by = self._unwrap_str_tuple(unit_props.get("TriggeredBy"))
 
             def _clean_uint64(val_obj: Any) -> int | None:
                 if val_obj is None:
@@ -972,41 +1001,127 @@ class DbusSystemdAdapter:
                     return int(raw)
                 return None
 
-            cpu_usage = _clean_uint64(svc_props.get("CPUUsageNSec"))
-            memory_current = _clean_uint64(svc_props.get("MemoryCurrent"))
-            io_read = _clean_uint64(svc_props.get("IOReadBytes"))
-            io_write = _clean_uint64(svc_props.get("IOWriteBytes"))
-            tasks_current = _clean_uint64(svc_props.get("TasksCurrent"))
-
-            n_restarts = _clean_uint64(svc_props.get("NRestarts"))
-            result = self._get_variant_value(svc_props.get("Result")) or None
-            exec_main_code = _clean_uint64(svc_props.get("ExecMainCode"))
-            exec_main_status = _clean_uint64(svc_props.get("ExecMainStatus"))
-            exec_main_exit = self._timestamp(svc_props.get("ExecMainExitTimestamp"))
-
-            main_pid_raw = svc_props.get("MainPID")
-            main_pid_val = (
-                getattr(main_pid_raw, "value", main_pid_raw) if main_pid_raw is not None else None
-            )
-            main_pid = (
-                int(main_pid_val) if isinstance(main_pid_val, int) and main_pid_val > 0 else None
-            )
-
-            # 3. Query GetProcesses for process count
+            cpu_usage: int | None = None
+            memory_current: int | None = None
+            io_read: int | None = None
+            io_write: int | None = None
+            tasks_current: int | None = None
             process_count: int | None = None
-            try:
-                proc_reply = await bus.call(
+            main_pid: int | None = None
+            n_restarts: int | None = None
+            result: str | None = None
+            exec_main_code: int | None = None
+            exec_main_status: int | None = None
+            exec_main_exit: int | None = None
+            next_elapse_realtime: int | None = None
+            next_elapse_monotonic: int | None = None
+            last_trigger: int | None = None
+            persistent: bool | None = None
+            listen: tuple[str, ...] = ()
+            n_accepted: int | None = None
+            n_connections: int | None = None
+
+            # 2. Query unit-type-specific interface properties
+            if unit_type == "service":
+                svc_reply = await bus.call(
                     Message(
                         destination=self.SYSTEMD_BUS_NAME,
                         path=unit_path,
-                        interface=self.SERVICE_INTERFACE,
-                        member="GetProcesses",
+                        interface=self.PROPERTIES_INTERFACE,
+                        member="GetAll",
+                        signature="s",
+                        body=[self.SERVICE_INTERFACE],
                     )
                 )
-                if proc_reply.message_type != MessageType.ERROR and proc_reply.body:
-                    process_count = len(proc_reply.body[0])
-            except Exception:
-                process_count = None
+                svc_props = svc_reply.body[0] if svc_reply.body else {}
+
+                cpu_usage = _clean_uint64(svc_props.get("CPUUsageNSec"))
+                memory_current = _clean_uint64(svc_props.get("MemoryCurrent"))
+                io_read = _clean_uint64(svc_props.get("IOReadBytes"))
+                io_write = _clean_uint64(svc_props.get("IOWriteBytes"))
+                tasks_current = _clean_uint64(svc_props.get("TasksCurrent"))
+
+                n_restarts = _clean_uint64(svc_props.get("NRestarts"))
+                result = self._get_variant_value(svc_props.get("Result")) or None
+                exec_main_code = _clean_uint64(svc_props.get("ExecMainCode"))
+                exec_main_status = _clean_uint64(svc_props.get("ExecMainStatus"))
+                exec_main_exit = self._timestamp(svc_props.get("ExecMainExitTimestamp"))
+
+                main_pid_raw = svc_props.get("MainPID")
+                main_pid_val = (
+                    getattr(main_pid_raw, "value", main_pid_raw)
+                    if main_pid_raw is not None
+                    else None
+                )
+                main_pid = (
+                    int(main_pid_val)
+                    if isinstance(main_pid_val, int) and main_pid_val > 0
+                    else None
+                )
+
+                # 3. Query GetProcesses for process count
+                try:
+                    proc_reply = await bus.call(
+                        Message(
+                            destination=self.SYSTEMD_BUS_NAME,
+                            path=unit_path,
+                            interface=self.SERVICE_INTERFACE,
+                            member="GetProcesses",
+                        )
+                    )
+                    if proc_reply.message_type != MessageType.ERROR and proc_reply.body:
+                        process_count = len(proc_reply.body[0])
+                except Exception:
+                    process_count = None
+
+            elif unit_type == "timer":
+                timer_reply = await bus.call(
+                    Message(
+                        destination=self.SYSTEMD_BUS_NAME,
+                        path=unit_path,
+                        interface=self.PROPERTIES_INTERFACE,
+                        member="GetAll",
+                        signature="s",
+                        body=[self.TIMER_INTERFACE],
+                    )
+                )
+                timer_props = timer_reply.body[0] if timer_reply.body else {}
+                next_elapse_realtime = self._timestamp(timer_props.get("NextElapseUSecRealtime"))
+                next_elapse_monotonic = self._timestamp(timer_props.get("NextElapseUSecMonotonic"))
+                last_trigger = self._timestamp(timer_props.get("LastTriggerUSec"))
+                persistent = self._unwrap_bool(timer_props.get("Persistent"))
+                result = self._get_variant_value(timer_props.get("Result")) or None
+                if not triggers:
+                    triggers = self._unwrap_str_tuple(timer_props.get("Triggers"))
+
+            elif unit_type == "socket":
+                sock_reply = await bus.call(
+                    Message(
+                        destination=self.SYSTEMD_BUS_NAME,
+                        path=unit_path,
+                        interface=self.PROPERTIES_INTERFACE,
+                        member="GetAll",
+                        signature="s",
+                        body=[self.SOCKET_INTERFACE],
+                    )
+                )
+                sock_props = sock_reply.body[0] if sock_reply.body else {}
+                listen_raw = sock_props.get("Listen")
+                if listen_raw is not None:
+                    entries = getattr(listen_raw, "value", listen_raw)
+                    if isinstance(entries, (list, tuple)):
+                        formatted: list[str] = []
+                        for entry in entries:
+                            if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                                formatted.append(f"{entry[0]}: {entry[1]}")
+                            elif entry:
+                                formatted.append(str(entry))
+                        listen = tuple(formatted)
+                n_accepted = _clean_uint64(sock_props.get("NAccepted"))
+                n_connections = _clean_uint64(sock_props.get("NConnections"))
+                result = self._get_variant_value(sock_props.get("Result")) or None
+                if not triggers:
+                    triggers = self._unwrap_str_tuple(sock_props.get("Triggers"))
 
             return ServiceResourceUsage(
                 service=normalized_name,
@@ -1027,6 +1142,15 @@ class DbusSystemdAdapter:
                 exec_main_status=exec_main_status,
                 exec_main_exit_timestamp_usec=exec_main_exit,
                 state_change_timestamp_usec=state_change_timestamp,
+                triggers=triggers,
+                triggered_by=triggered_by,
+                next_elapse_usec_realtime=next_elapse_realtime,
+                next_elapse_usec_monotonic=next_elapse_monotonic,
+                last_trigger_usec=last_trigger,
+                persistent=persistent,
+                listen=listen,
+                n_accepted=n_accepted,
+                n_connections=n_connections,
             )
 
         except (PermissionDeniedError, ServiceNotFoundError, ServiceOperationError):
@@ -1081,14 +1205,18 @@ class DbusSystemdAdapter:
         """Create and install a new systemd unit file and reload daemon."""
         valid_scope = validate_scope(scope)
         normalized_name = normalize_service_name(name)
+        unit_type = unit_type_from_name(normalized_name) or DEFAULT_UNIT_TYPE
+        required_sections = REQUIRED_SECTIONS_BY_TYPE.get(unit_type, ("Unit", "Service"))
 
-        if "[Unit]" not in content or "[Service]" not in content:
+        missing = [sec for sec in required_sections if f"[{sec}]" not in content]
+        if missing:
+            sections_label = " and ".join(f"[{sec}]" for sec in required_sections)
             raise ServiceOperationError(
                 normalized_name,
                 "create",
-                "Unit file content must contain both [Unit] and [Service] sections.",
+                f"Unit file content must contain {sections_label} section(s).",
             )
-        report = check_unit_text(content)
+        report = check_unit_text(content, unit_type=unit_type)
         if report.errors:
             raise ServiceOperationError(normalized_name, "create", " ".join(report.errors))
 
@@ -1240,14 +1368,21 @@ class DbusSystemdAdapter:
             scope=scope,
         )
 
-    async def watch_services(self, scope: str = "user") -> AsyncIterator[ServiceEvent]:
-        """Yield live service changes from systemd's D-Bus signals.
+    async def watch_services(
+        self, scope: str = "user", unit_types: tuple[str, ...] | None = None
+    ) -> AsyncIterator[ServiceEvent]:
+        """Yield live unit changes from systemd's D-Bus signals.
 
         The first event is ``ready``, sent once the signal subscription is in place, so a
-        caller can list services after it without missing changes in between. The watch
+        caller can list units after it without missing changes in between. The watch
         ends with ``SystemdConnectionError`` if the bus connection is lost.
         """
         valid_scope = validate_scope(scope)
+        allowed_types = (
+            (DEFAULT_UNIT_TYPE,)
+            if unit_types is None
+            else tuple(validate_unit_type(t) for t in unit_types)
+        )
         bus = await self._connection_manager.get_bus(valid_scope)
         pending: set[str] = set()
         resync = False
@@ -1270,7 +1405,7 @@ class DbusSystemdAdapter:
                     resync = True
                     wake.set()
                     return
-            if name and name.endswith(".service"):
+            if name and is_supported_unit_name(name, allowed_types):
                 pending.add(name)
                 wake.set()
 

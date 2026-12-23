@@ -306,10 +306,17 @@ class RemoteManager:
         self._unwrap(device_id, method, params, response, privileged=True)
 
     async def watch_services(
-        self, device_id: str, scope: str | None = None
+        self,
+        device_id: str,
+        scope: str | None = None,
+        unit_types: tuple[str, ...] | None = None,
     ) -> AsyncIterator[ServiceEvent]:
-        """Stream live service changes from the remote host (first event: ``ready``)."""
-        params: dict[str, Any] = {"scope": scope} if scope else {}
+        """Stream live unit changes from the remote host (first event: ``ready``)."""
+        params: dict[str, Any] = {}
+        if scope:
+            params["scope"] = scope
+        if unit_types is not None:
+            params["unit_types"] = list(unit_types)
         resolved_scope = scope or "user"
         stream = await self._open_stream(device_id, "stream.services", params)
         try:
@@ -402,11 +409,18 @@ class RemoteManager:
 
     # --- High-level Service Operations ---
 
-    async def list_services(self, device_id: str, scope: str | None = None) -> list[Service]:
-        """List systemd services on the specified remote host."""
+    async def list_services(
+        self,
+        device_id: str,
+        scope: str | None = None,
+        unit_types: tuple[str, ...] | None = None,
+    ) -> list[Service]:
+        """List systemd units on the specified remote host."""
         params: dict[str, Any] = {}
         if scope:
             params["scope"] = scope
+        if unit_types is not None:
+            params["unit_types"] = list(unit_types)
         result = await self._execute(device_id, "service.list", params)
         return [Service(**item) for item in result]
 

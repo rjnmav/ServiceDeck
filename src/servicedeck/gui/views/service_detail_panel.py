@@ -96,6 +96,8 @@ class ServiceDetailPanel(QWidget):
     revert_requested = Signal()
     #: The "notify me if this service fails" box was toggled by the user.
     watch_toggled = Signal(bool)
+    #: The user clicked a related unit link (e.g. a timer's triggered service).
+    navigate_to_unit_requested = Signal(str)
 
     def __init__(
         self,
@@ -265,15 +267,17 @@ class ServiceDetailPanel(QWidget):
         overview_layout.setContentsMargins(16, 14, 16, 16)
         overview_layout.setSpacing(14)
 
-        res_heading = QLabel("Live Resources", overview_widget)
-        res_heading.setObjectName("sidebarSectionLabel")
-        overview_layout.addWidget(res_heading)
+        self._res_heading = QLabel("Live Resources", overview_widget)
+        self._res_heading.setObjectName("sidebarSectionLabel")
+        overview_layout.addWidget(self._res_heading)
 
-        res_grid = QGridLayout()
+        self._res_container = QWidget(overview_widget)
+        res_grid = QGridLayout(self._res_container)
+        res_grid.setContentsMargins(0, 0, 0, 0)
         res_grid.setSpacing(10)
 
         def make_metric_card(title: str) -> tuple[QFrame, QLabel]:
-            card = QFrame(overview_widget)
+            card = QFrame(self._res_container)
             card.setObjectName("metricCard")
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(12, 10, 12, 10)
@@ -304,7 +308,86 @@ class ServiceDetailPanel(QWidget):
         res_grid.addWidget(since_card, 2, 1)
         res_grid.addWidget(disk_r_card, 3, 0)
         res_grid.addWidget(disk_w_card, 3, 1)
-        overview_layout.addLayout(res_grid)
+        overview_layout.addWidget(self._res_container)
+
+        # Timer Schedule section (shown only for .timer units)
+        self._timer_heading = QLabel("Timer Schedule", overview_widget)
+        self._timer_heading.setObjectName("sidebarSectionLabel")
+        overview_layout.addWidget(self._timer_heading)
+
+        self._timer_card = QFrame(overview_widget)
+        self._timer_card.setObjectName("propGroup")
+        timer_grid = QGridLayout(self._timer_card)
+        timer_grid.setContentsMargins(14, 12, 14, 12)
+        timer_grid.setHorizontalSpacing(14)
+        timer_grid.setVerticalSpacing(8)
+        timer_grid.setColumnStretch(1, 1)
+
+        def make_unit_val(parent_card: QFrame, *, link: bool = False) -> QLabel:
+            lbl = QLabel("-", parent_card)
+            lbl.setObjectName("propVal")
+            lbl.setWordWrap(True)
+            if link:
+                lbl.setTextFormat(Qt.TextFormat.RichText)
+                lbl.setOpenExternalLinks(False)
+                lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+                lbl.linkActivated.connect(self.navigate_to_unit_requested.emit)
+            else:
+                lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            return lbl
+
+        self._timer_next_val = make_unit_val(self._timer_card)
+        self._timer_last_val = make_unit_val(self._timer_card)
+        self._timer_persistent_val = make_unit_val(self._timer_card)
+        self._timer_triggers_val = make_unit_val(self._timer_card, link=True)
+        for row_idx, (key_text, val_widget) in enumerate(
+            [
+                ("Next Run", self._timer_next_val),
+                ("Last Trigger", self._timer_last_val),
+                ("Persistent", self._timer_persistent_val),
+                ("Triggers", self._timer_triggers_val),
+            ]
+        ):
+            key_lbl = QLabel(key_text, self._timer_card)
+            key_lbl.setObjectName("propKey")
+            timer_grid.addWidget(key_lbl, row_idx, 0, Qt.AlignmentFlag.AlignTop)
+            timer_grid.addWidget(val_widget, row_idx, 1)
+        overview_layout.addWidget(self._timer_card)
+        self._timer_heading.hide()
+        self._timer_card.hide()
+
+        # Socket Listeners section (shown only for .socket units)
+        self._socket_heading = QLabel("Socket Listeners", overview_widget)
+        self._socket_heading.setObjectName("sidebarSectionLabel")
+        overview_layout.addWidget(self._socket_heading)
+
+        self._socket_card = QFrame(overview_widget)
+        self._socket_card.setObjectName("propGroup")
+        socket_grid = QGridLayout(self._socket_card)
+        socket_grid.setContentsMargins(14, 12, 14, 12)
+        socket_grid.setHorizontalSpacing(14)
+        socket_grid.setVerticalSpacing(8)
+        socket_grid.setColumnStretch(1, 1)
+
+        self._socket_listen_val = make_unit_val(self._socket_card)
+        self._socket_conn_val = make_unit_val(self._socket_card)
+        self._socket_accepted_val = make_unit_val(self._socket_card)
+        self._socket_triggers_val = make_unit_val(self._socket_card, link=True)
+        for row_idx, (key_text, val_widget) in enumerate(
+            [
+                ("Listen", self._socket_listen_val),
+                ("Connections", self._socket_conn_val),
+                ("Accepted", self._socket_accepted_val),
+                ("Triggers", self._socket_triggers_val),
+            ]
+        ):
+            key_lbl = QLabel(key_text, self._socket_card)
+            key_lbl.setObjectName("propKey")
+            socket_grid.addWidget(key_lbl, row_idx, 0, Qt.AlignmentFlag.AlignTop)
+            socket_grid.addWidget(val_widget, row_idx, 1)
+        overview_layout.addWidget(self._socket_card)
+        self._socket_heading.hide()
+        self._socket_card.hide()
 
         health_heading = QLabel("Health", overview_widget)
         health_heading.setObjectName("sidebarSectionLabel")
@@ -381,18 +464,35 @@ class ServiceDetailPanel(QWidget):
         self._load_val = make_prop_val()
         self._scope_val = make_prop_val()
         self._path_val = make_prop_val()
+        self._triggered_by_val = QLabel("-", prop_card)
+        self._triggered_by_val.setObjectName("propVal")
+        self._triggered_by_val.setWordWrap(True)
+        self._triggered_by_val.setTextFormat(Qt.TextFormat.RichText)
+        self._triggered_by_val.setOpenExternalLinks(False)
+        self._triggered_by_val.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction
+        )
+        self._triggered_by_val.linkActivated.connect(self.navigate_to_unit_requested.emit)
+        self._triggered_by_key = QLabel("Triggered By", prop_card)
 
         prop_rows: list[tuple[str, QWidget]] = [
             ("Sub State", self._sub_state_val),
             ("Load State", self._load_val),
             ("Scope", self._scope_val),
             ("Unit Path", self._path_val),
+            ("Triggered By", self._triggered_by_val),
         ]
         for row_idx, (key_text, val_widget) in enumerate(prop_rows):
-            key_lbl = QLabel(key_text, prop_card)
+            key_lbl = (
+                self._triggered_by_key
+                if key_text == "Triggered By"
+                else QLabel(key_text, prop_card)
+            )
             key_lbl.setObjectName("propKey")
             prop_grid.addWidget(key_lbl, row_idx, 0, Qt.AlignmentFlag.AlignTop)
             prop_grid.addWidget(val_widget, row_idx, 1)
+        self._triggered_by_key.hide()
+        self._triggered_by_val.hide()
 
         overview_layout.addWidget(prop_card)
         overview_layout.addStretch()
@@ -690,6 +790,16 @@ class ServiceDetailPanel(QWidget):
         self._restart_btn.setVisible(True)
         self.set_actions_enabled(self._actions_enabled)
 
+        # Toggle Overview sections based on unit type
+        unit_type = service.unit_type
+        is_service = unit_type == "service"
+        self._res_heading.setVisible(is_service)
+        self._res_container.setVisible(is_service)
+        self._timer_heading.setVisible(unit_type == "timer")
+        self._timer_card.setVisible(unit_type == "timer")
+        self._socket_heading.setVisible(unit_type == "socket")
+        self._socket_card.setVisible(unit_type == "socket")
+
     def refresh_theme(self, theme: str) -> None:
         """Update icons and status pill colors for the active theme."""
         self._theme = theme
@@ -924,6 +1034,52 @@ class ServiceDetailPanel(QWidget):
         self._pending_log_lines.clear()
         self._log_edit.clear()
 
+    def _format_unit_links(self, units: tuple[str, ...]) -> str:
+        """Render unit names as clickable rich-text links colored with the active accent."""
+        if not units:
+            return "-"
+        accent = get_palette(self._theme).accent
+        links = [
+            f'<a href="{name}" style="color: {accent}; text-decoration: none;">{name}</a>'
+            for name in units
+        ]
+        return ", ".join(links)
+
+    def _apply_unit_specific_details(self, res: ServiceResources) -> None:
+        """Populate timer schedule, socket listener, and trigger relationship sections."""
+        if res.triggered_by:
+            self._triggered_by_val.setText(self._format_unit_links(res.triggered_by))
+            self._triggered_by_key.show()
+            self._triggered_by_val.show()
+        else:
+            self._triggered_by_key.hide()
+            self._triggered_by_val.hide()
+
+        if res.unit_type == "timer":
+            self._timer_next_val.setText(
+                format_running_since(res.next_elapse_realtime)
+                if res.next_elapse_realtime
+                else "N/A"
+            )
+            self._timer_last_val.setText(
+                format_running_since(res.last_trigger_timestamp)
+                if res.last_trigger_timestamp
+                else "Never"
+            )
+            self._timer_persistent_val.setText(
+                "Yes" if res.persistent is True else ("No" if res.persistent is False else "N/A")
+            )
+            self._timer_triggers_val.setText(self._format_unit_links(res.triggers))
+        elif res.unit_type == "socket":
+            self._socket_listen_val.setText("\n".join(res.listen) if res.listen else "N/A")
+            self._socket_conn_val.setText(
+                str(res.n_connections) if res.n_connections is not None else "N/A"
+            )
+            self._socket_accepted_val.setText(
+                str(res.n_accepted) if res.n_accepted is not None else "N/A"
+            )
+            self._socket_triggers_val.setText(self._format_unit_links(res.triggers))
+
     def refresh_resource_usage(self) -> None:
         """Fetch runtime resource metrics and compute CPU / I/O rates."""
         if not self._client or not self._current_service:
@@ -942,6 +1098,7 @@ class ServiceDetailPanel(QWidget):
 
             now = time.time()
             self.apply_health(res, now)
+            self._apply_unit_specific_details(res)
 
             if res.active_enter_timestamp and res.active_state == "active":
                 self._running_since_val.setText(format_running_since(res.active_enter_timestamp))
@@ -1090,6 +1247,19 @@ class ServiceDetailPanel(QWidget):
             health_val.setText("-")
             health_val.setStyleSheet("")
         self._set_failed_row_visible(False)
+        for lbl in (
+            self._timer_next_val,
+            self._timer_last_val,
+            self._timer_persistent_val,
+            self._timer_triggers_val,
+            self._socket_listen_val,
+            self._socket_conn_val,
+            self._socket_accepted_val,
+            self._socket_triggers_val,
+        ):
+            lbl.setText("-")
+        self._triggered_by_key.hide()
+        self._triggered_by_val.hide()
         self._previous_cpu_ns = None
         self._previous_read_bytes = None
         self._previous_write_bytes = None

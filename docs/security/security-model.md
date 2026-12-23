@@ -124,8 +124,9 @@ Remote access is SSH only. The remote host runs no ServiceDeck daemon and opens 
 
 ## What the API exposes
 
-- Only typed operations on validated unit names (letters, digits, `@`, `_`, `.`, `-`,
-  normalized to `.service`). There is no endpoint that runs commands, and none will be added.
+- Only typed operations on validated unit names (letters, digits, `@`, `_`, `.`, `-`;
+  supported suffixes `.service`, `.timer`, `.socket`, `.target` are preserved, and bare names
+  default to `.service`). There is no endpoint that runs commands, and none will be added.
 - Unit-file writes go only to `~/.config/systemd/user` or `/etc/systemd/system`, with
   validated drop-in names (no path traversal), atomic writes and a load check with rollback.
 - Error responses never include tracebacks.

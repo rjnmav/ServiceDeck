@@ -180,11 +180,16 @@ class ServiceDeckClient:
         self,
         scope: str | None = None,
         device_id: str | None = None,
+        unit_type: str | None = None,
     ) -> list[Service]:
-        """List systemd services for the local machine or target remote device."""
-        params = {"scope": scope} if scope is not None else None
+        """List systemd units for the local machine or target remote device."""
+        params: dict[str, Any] = {}
+        if scope is not None:
+            params["scope"] = scope
+        if unit_type is not None:
+            params["unit_type"] = unit_type
         endpoint = self._resolve_path("/services", device_id=device_id)
-        data = self.transport.request("GET", endpoint, params=params)
+        data = self.transport.request("GET", endpoint, params=params or None)
         return [Service.from_dict(item) for item in data]
 
     def get_service(
@@ -351,15 +356,20 @@ class ServiceDeckClient:
         self,
         scope: str | None = None,
         device_id: str | None = None,
+        unit_type: str | None = None,
     ) -> EventStream[ServiceEvent]:
-        """Open a live stream of service changes (first item: ``ready``).
+        """Open a live stream of unit changes (first item: ``ready``).
 
         Blocks until the backend is watching, then returns; iterate the result (usually
         in a background thread) and ``close()`` it to stop.
         """
-        params = {"scope": scope} if scope is not None else None
+        params: dict[str, Any] = {}
+        if scope is not None:
+            params["scope"] = scope
+        if unit_type is not None:
+            params["unit_type"] = unit_type
         endpoint = self._resolve_path("/events", device_id=device_id)
-        return self.transport.stream(endpoint, ServiceEvent.from_sse, params=params)
+        return self.transport.stream(endpoint, ServiceEvent.from_sse, params=params or None)
 
     def follow_logs(
         self,

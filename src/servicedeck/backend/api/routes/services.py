@@ -20,7 +20,11 @@ from servicedeck.backend.exceptions import (
     LocalElevationRequiredError,
     PolkitAgentUnavailableError,
 )
-from servicedeck.backend.models.service import ServiceScope, normalize_service_name
+from servicedeck.backend.models.service import (
+    ServiceScope,
+    normalize_service_name,
+    resolve_unit_types,
+)
 from servicedeck.backend.models.unit_files import override_result_from_dict
 from servicedeck.backend.schemas.service import (
     CreateServiceRequest,
@@ -71,16 +75,27 @@ ScopeQuery = Annotated[
     "",
     response_model=list[ServiceResponse],
     status_code=status.HTTP_200_OK,
-    summary="List all services",
-    description="Discover and return systemd services for the active scope (or specified scope).",
+    summary="List all units",
+    description=(
+        "Discover and return systemd units for the active scope (or specified scope). "
+        "Filter by unit_type ('service', 'timer', 'socket', 'target', or 'all'). "
+        "Defaults to 'service'."
+    ),
 )
 async def list_services(
     service_manager: ServiceManagerDep,
     scope: ScopeQuery = None,
+    unit_type: Annotated[
+        str | None,
+        Query(
+            description="Unit type filter: 'service', 'timer', 'socket', 'target', or 'all'.",
+        ),
+    ] = None,
 ) -> list[ServiceResponse]:
-    """Retrieve all discovered systemd services for the resolved scope."""
+    """Retrieve discovered systemd units for the resolved scope and unit type filter."""
     resolved_scope = service_manager.resolve_scope(scope)
-    services = await service_manager.list_services(scope=resolved_scope)
+    unit_types = resolve_unit_types(unit_type)
+    services = await service_manager.list_services(scope=resolved_scope, unit_types=unit_types)
     return [ServiceResponse.from_domain(s) for s in services]
 
 

@@ -88,21 +88,31 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
 
 def add_service_parsers(subparsers: Any) -> None:
     """Register the service subcommands on the top-level CLI parser."""
-    list_parser = subparsers.add_parser("list", help="List services")
+    list_parser = subparsers.add_parser("list", help="List systemd units (services, timers, ...)")
     list_parser.add_argument(
         "pattern", nargs="?", default=None, help="Only names matching this glob (e.g. 'ng*')"
     )
+    list_parser.add_argument(
+        "-t",
+        "--type",
+        dest="unit_type",
+        choices=("service", "timer", "socket", "target", "all"),
+        default="service",
+        help="Unit type to list (default: service)",
+    )
     state = list_parser.add_mutually_exclusive_group()
-    state.add_argument("--failed", action="store_true", help="Only failed services")
-    state.add_argument("--active", action="store_true", help="Only active services")
+    state.add_argument("--failed", action="store_true", help="Only failed units")
+    state.add_argument("--active", action="store_true", help="Only active units")
     _add_target_options(list_parser)
 
     status_parser = subparsers.add_parser(
         "status",
-        help="Show a service's state, resources and recent logs",
-        description="Exit status: 0 active, 3 not active, 4 no such service, 1 error.",
+        help="Show a unit's state, resources and recent logs",
+        description="Exit status: 0 active, 3 not active, 4 no such unit, 1 error.",
     )
-    status_parser.add_argument("name", help="Service name (the .service suffix is optional)")
+    status_parser.add_argument(
+        "name", help="Unit name (e.g. nginx, apt-daily.timer; .service suffix is optional)"
+    )
     status_parser.add_argument(
         "-n", "--lines", type=int, default=10, help="Recent log lines to show (default: 10)"
     )
@@ -341,15 +351,29 @@ def _elevate_local(client: ServiceDeckClient) -> None:
 
 
 def _cmd_list(client: ServiceDeckClient, args: argparse.Namespace) -> int:
-    services = _call_with_elevation(
-        client, args, lambda: client.list_services(scope=args.scope, device_id=args.host)
-    )
+    unit_type = getattr(args, "unit_type", "service")
+    if unit_type != "service":
+        services = _call_with_elevation(
+            client,
+            args,
+            lambda: client.list_services(
+                scope=args.scope, device_id=args.host, unit_type=unit_type
+            ),
+        )
+    else:
+        services = _call_with_elevation(
+            client,
+            args,
+            lambda: client.list_services(scope=args.scope, device_id=args.host),
+        )
     if args.pattern:
         pattern = args.pattern
+        suffixes = (".service", ".timer", ".socket", ".target")
         services = [
             s
             for s in services
-            if fnmatch.fnmatch(s.name, pattern) or fnmatch.fnmatch(s.name, f"{pattern}.service")
+            if fnmatch.fnmatch(s.name, pattern)
+            or any(fnmatch.fnmatch(s.name, f"{pattern}{suffix}") for suffix in suffixes)
         ]
     if args.failed:
         services = [s for s in services if s.is_failed]
@@ -361,7 +385,7 @@ def _cmd_list(client: ServiceDeckClient, args: argparse.Namespace) -> int:
     elif services:
         _print_table(services)
     else:
-        print("No services match.")
+        print("No units match." if unit_type != "service" else "No services match.")
     return 0
 
 
@@ -453,9 +477,29 @@ def _cmd_status(client: ServiceDeckClient, args: argparse.Namespace) -> int:
         if resources.cpu_usage_nsec is not None:
             rows.append(("CPU", f"{resources.cpu_usage_nsec / 1e9:.3f}s"))
     if resources is not None:
+        if resources.triggers:
+            rows.append(("Triggers", ", ".join(resources.triggers)))
+        if resources.triggered_by:
+            rows.append(("Triggered by", ", ".join(resources.triggered_by)))
+        if resources.unit_type == "timer":
+            next_run = _format_timestamp(resources.next_elapse_realtime)
+            last_run = _format_timestamp(resources.last_trigger_timestamp)
+            if next_run:
+                rows.append(("Next run", next_run))
+            if last_run:
+                rows.append(("Last trigger", last_run))
+            if resources.persistent is not None:
+                rows.append(("Persistent", "yes" if resources.persistent else "no"))
+        elif resources.unit_type == "socket":
+            if resources.listen:
+                rows.append(("Listen", "; ".join(resources.listen)))
+            if resources.n_connections is not None:
+                rows.append(("Connections", str(resources.n_connections)))
+            if resources.n_accepted is not None:
+                rows.append(("Accepted", str(resources.n_accepted)))
         rows.extend(_health_rows(service, resources, style))
     for label, value in rows:
-        print(f"{label:>10}: {value}")
+        print(f"{label:>12}: {value}")
     if logs and logs.logs.strip():
         print()
         print(logs.logs.rstrip("\n"))
