@@ -46,8 +46,9 @@ Every command from `list` to `create` accepts:
 | `--json` | Print JSON instead of text | |
 
 The default scope is always `user`. It doesn't follow the backend's active scope, so scripts
-behave the same whatever the desktop app shows. Service names may omit the `.service` suffix.
-Unknown options are rejected.
+behave the same whatever the desktop app shows. Supported unit suffixes (`.service`, `.timer`,
+`.socket`, `.target`) are preserved; bare names default to `.service`. Unknown options are
+rejected.
 
 **Administrator access.** When the backend reports that elevation is needed (a remote
 system-scope change, or a local system unit-file write), the command tries passwordless sudo,
@@ -57,14 +58,15 @@ administrator session opened by a command is closed again before it exits.
 ### list
 
 ```
-servicedeck list [pattern] [--failed | --active] [common options]
+servicedeck list [pattern] [-t TYPE] [--failed | --active] [common options]
 ```
 
 | Argument / option | Description |
 |---|---|
-| `pattern` | Only services whose name matches this shell glob, with or without `.service` (for example `'ng*'`) |
-| `--failed` | Only failed services |
-| `--active` | Only active services |
+| `pattern` | Only units whose name matches this shell glob, with or without a supported suffix (for example `'ng*'`) |
+| `-t`, `--type TYPE` | Unit type to list: `service`, `timer`, `socket`, `target`, or `all` (default: `service`) |
+| `--failed` | Only failed units |
+| `--active` | Only active units |
 
 Text output is a table with the columns `UNIT`, `ACTIVE`, `SUB`, `ENABLED`, `DESCRIPTION`,
 and a count. `--json` prints an array of service objects (`name`, `description`,
@@ -81,8 +83,11 @@ servicedeck status NAME [-n LINES] [common options]
 | `-n`, `--lines LINES` | Recent log lines to show; `0` shows none | 10 |
 
 Shows Loaded, Active (with since when), Scope, and for an active service Main PID, Tasks,
-Memory and CPU time. Health rows follow when they apply: Failed (result and since when), Last
-exit, Restarts. `--json` prints `{"service", "unit_file_path", "resources", "logs"}`.
+Memory and CPU time. Also shows `Triggers` and `Triggered by` when present, timer schedule
+details (`Next run`, `Last trigger`, `Persistent`) for `.timer` units, and socket listener
+details (`Listen`, `Connections`, `Accepted`) for `.socket` units. Health rows follow when they
+apply: Failed (result and since when), Last exit, Restarts. `--json` prints
+`{"service", "unit_file_path", "resources", "logs"}`.
 
 | Exit status | Meaning |
 |---|---|
@@ -169,8 +174,9 @@ servicedeck create NAME -f PATH [--overwrite] [common options]
 | `--overwrite` | Replace an existing unit file |
 
 Writes `~/.config/systemd/user/NAME` (user) or `/etc/systemd/system/NAME` (system) and
-reloads systemd. The content needs `[Unit]` and `[Service]` sections. The unit is not enabled
-or started.
+reloads systemd. Required sections depend on the unit type: `[Unit]` and `[Service]` for
+`.service`, `[Unit]` and `[Timer]` for `.timer`, `[Unit]` and `[Socket]` for `.socket`, and
+`[Unit]` for `.target`. The unit is not enabled or started.
 
 ### remote
 

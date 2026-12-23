@@ -57,11 +57,13 @@ class ServiceManager:
         target_scope = self.resolve_scope(scope)
         return await self._adapter.is_healthy(scope=target_scope)
 
-    async def list_services(self, scope: str | None = None) -> list[Service]:
-        """Retrieve a list of all discovered system services for the resolved scope."""
+    async def list_services(
+        self, scope: str | None = None, unit_types: tuple[str, ...] | None = None
+    ) -> list[Service]:
+        """Retrieve a list of discovered systemd units for the resolved scope."""
         target_scope = self.resolve_scope(scope)
-        logger.debug("[%s] Listing all services", target_scope)
-        return await self._adapter.list_services(scope=target_scope)
+        logger.debug("[%s] Listing units (types=%s)", target_scope, unit_types)
+        return await self._adapter.list_services(scope=target_scope, unit_types=unit_types)
 
     async def get_service(self, name: str, scope: str | None = None) -> Service:
         """Retrieve details for a single system service by name for the resolved scope."""
@@ -197,11 +199,13 @@ class ServiceManager:
             clean_name, content=content, scope=target_scope, overwrite=overwrite
         )
 
-    def watch_services(self, scope: str | None = None) -> AsyncIterator[ServiceEvent]:
-        """Stream live service changes for the resolved scope (first event: ``ready``)."""
+    def watch_services(
+        self, scope: str | None = None, unit_types: tuple[str, ...] | None = None
+    ) -> AsyncIterator[ServiceEvent]:
+        """Stream live unit changes for the resolved scope (first event: ``ready``)."""
         target_scope = self.resolve_scope(scope)
-        logger.debug("[%s] Watching services for changes", target_scope)
-        return self._adapter.watch_services(scope=target_scope)
+        logger.debug("[%s] Watching units for changes (types=%s)", target_scope, unit_types)
+        return self._adapter.watch_services(scope=target_scope, unit_types=unit_types)
 
     def follow_service_logs(
         self, name: str, lines: int = 200, scope: str | None = None

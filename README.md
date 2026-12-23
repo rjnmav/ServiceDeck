@@ -36,9 +36,9 @@ over D-Bus and asks for administrator rights only when an action needs them.
 
 | Area | What you get |
 |---|---|
-| **Service control** | Start, stop, restart, reload, enable, disable, mask and unmask user and system services, with confirmation for disruptive actions |
+| **Service control** | Start, stop, restart, reload, enable, disable, mask and unmask user and system services, timers, sockets and targets, with confirmation for disruptive actions |
 | **Live monitoring** | The service list follows systemd change signals and updates in place; changed rows are highlighted and crashes are reported |
-| **Health and resources** | CPU, memory, disk I/O, tasks, main PID, uptime, restart count, last exit status and result |
+| **Health and resources** | CPU, memory, disk I/O, tasks, main PID, uptime, restart count, last exit status and result, plus timer schedules, socket listeners and trigger links |
 | **Logs** | Recent journal lines, or a `journalctl -f` style follow view with pause, auto-scroll and filtering |
 | **Failure notifications** | Watch services on any host and get a desktop notification when one fails |
 | **Unit files** | View the unit with its drop-ins, edit overrides like `systemctl edit` (validated, rolled back automatically if systemd rejects them), revert to vendor, create new services |

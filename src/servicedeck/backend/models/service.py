@@ -9,6 +9,48 @@ SERVICE_NAME_REGEX = re.compile(r"^[a-zA-Z0-9@_\.\-]+$")
 ServiceScope = Literal["user", "system"]
 VALID_SCOPES: tuple[str, ...] = ("user", "system")
 
+UnitType = Literal["service", "timer", "socket", "target"]
+SUPPORTED_UNIT_TYPES: tuple[str, ...] = ("service", "timer", "socket", "target")
+SUPPORTED_UNIT_SUFFIXES: tuple[str, ...] = tuple(f".{t}" for t in SUPPORTED_UNIT_TYPES)
+DEFAULT_UNIT_TYPE = "service"
+
+
+def validate_unit_type(unit_type: str) -> str:
+    """Validate that unit_type is a supported systemd unit type."""
+    normalized = unit_type.strip().lower()
+    if normalized not in SUPPORTED_UNIT_TYPES:
+        from servicedeck.backend.exceptions import ServiceDeckError
+
+        raise ServiceDeckError(
+            f"Invalid unit type '{unit_type}'. Must be one of: {', '.join(SUPPORTED_UNIT_TYPES)}.",
+            details={"unit_type": unit_type, "valid_unit_types": list(SUPPORTED_UNIT_TYPES)},
+        )
+    return normalized
+
+
+def resolve_unit_types(unit_type: str | None) -> tuple[str, ...]:
+    """Resolve an API/CLI unit_type selector ('service', 'timer', ..., 'all', or None)."""
+    if unit_type is None:
+        return (DEFAULT_UNIT_TYPE,)
+    cleaned = unit_type.strip().lower()
+    if cleaned == "all":
+        return SUPPORTED_UNIT_TYPES
+    return (validate_unit_type(cleaned),)
+
+
+def unit_type_from_name(name: str) -> str | None:
+    """Return the unit type suffix (without dot) if supported, else None."""
+    for unit_type in SUPPORTED_UNIT_TYPES:
+        if name.endswith(f".{unit_type}"):
+            return unit_type
+    return None
+
+
+def is_supported_unit_name(name: str, unit_types: tuple[str, ...] | None = None) -> bool:
+    """Return True if ``name`` ends with one of the requested (or all supported) suffixes."""
+    allowed = SUPPORTED_UNIT_TYPES if unit_types is None else unit_types
+    return any(name.endswith(f".{t}") for t in allowed)
+
 
 def validate_scope(scope: str) -> str:
     """Validate that scope is either 'user' or 'system'."""
@@ -24,7 +66,11 @@ def validate_scope(scope: str) -> str:
 
 
 def normalize_service_name(name: str) -> str:
-    """Normalize a service name by stripping whitespace and ensuring .service suffix."""
+    """Normalize a systemd unit name by stripping whitespace and defaulting to .service.
+
+    Known unit suffixes (``.service``, ``.timer``, ``.socket``, ``.target``) are preserved;
+    bare names without a supported suffix get ``.service`` appended.
+    """
     cleaned = name.strip()
     if not cleaned:
         from servicedeck.backend.exceptions import InvalidServiceNameError
@@ -36,7 +82,7 @@ def normalize_service_name(name: str) -> str:
 
         raise InvalidServiceNameError(cleaned, "Service name contains invalid characters")
 
-    if not cleaned.endswith(".service"):
+    if not is_supported_unit_name(cleaned):
         cleaned = f"{cleaned}.service"
 
     return cleaned
@@ -72,6 +118,11 @@ class Service:
     def is_failed(self) -> bool:
         """Return True if either active_state or sub_state is 'failed'."""
         return self.active_state == "failed" or self.sub_state == "failed"
+
+    @property
+    def unit_type(self) -> str:
+        """Return the unit type derived from the name suffix (defaults to 'service')."""
+        return unit_type_from_name(self.name) or DEFAULT_UNIT_TYPE
 
     @property
     def is_enabled(self) -> bool:
@@ -127,3 +178,17 @@ class ServiceResourceUsage:
     exec_main_exit_timestamp_usec: int | None = None
     #: When ActiveState last changed (for a failed unit: when it failed).
     state_change_timestamp_usec: int | None = None
+    # --- Unit relationships (Unit interface) ---
+    #: Units triggered by this unit (e.g. a timer's or socket's target service).
+    triggers: tuple[str, ...] = ()
+    #: Units that trigger this unit (e.g. timers or sockets that activate a service).
+    triggered_by: tuple[str, ...] = ()
+    # --- Timer-specific properties (org.freedesktop.systemd1.Timer) ---
+    next_elapse_usec_realtime: int | None = None
+    next_elapse_usec_monotonic: int | None = None
+    last_trigger_usec: int | None = None
+    persistent: bool | None = None
+    # --- Socket-specific properties (org.freedesktop.systemd1.Socket) ---
+    listen: tuple[str, ...] = ()
+    n_accepted: int | None = None
+    n_connections: int | None = None

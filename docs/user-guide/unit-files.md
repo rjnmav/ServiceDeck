@@ -97,10 +97,11 @@ Vendor and runtime drop-ins are kept, and a masked unit stays masked.
   servicedeck create myapp.service -f myapp.service --system   # system scope
   ```
 
-The file must contain `[Unit]` and `[Service]` sections and pass the syntax check. An existing
-file is not replaced unless you pass `--overwrite`. After writing, systemd is reloaded. The new
-service is **not** enabled or started; use `enable` and `start` for that. (Use
-`WantedBy=multi-user.target` for system services.)
+Required sections depend on the unit type: `[Unit]` and `[Service]` for `.service`, `[Unit]`
+and `[Timer]` for `.timer`, `[Unit]` and `[Socket]` for `.socket`, and `[Unit]` for `.target`.
+The file must pass the syntax check. An existing file is not replaced unless you pass
+`--overwrite`. After writing, systemd is reloaded. The new unit is **not** enabled or started;
+use `enable` and `start` for that. (Use `WantedBy=multi-user.target` for system services.)
 
 ## Administrator access for system unit files
 

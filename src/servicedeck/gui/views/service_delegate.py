@@ -98,6 +98,7 @@ class ServiceItemDelegate(QStyledItemDelegate):
         rect = option.rect.adjusted(16, 8, -12, -8)
         name = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
         desc = str(index.data(ServiceTableModel.ROLE_DESCRIPTION) or "")
+        unit_type = str(index.data(ServiceTableModel.ROLE_UNIT_TYPE) or "service")
         if index.data(ServiceTableModel.ROLE_WATCHED):
             # Watched for failures: a small bell at the right edge of the cell.
             bell_size = 14
@@ -109,6 +110,29 @@ class ServiceItemDelegate(QStyledItemDelegate):
             )
             IconHelper.svg_icon("bell", self._palette.warning_text).paint(painter, bell_rect)
             rect = rect.adjusted(0, 0, -(bell_size + 6), 0)
+
+        badge_width = 0
+        if unit_type != "service":
+            badge_font = QFont(option.font)
+            badge_font.setPointSize(max(7, option.font.pointSize() - 2))
+            badge_font.setWeight(QFont.Weight.DemiBold)
+            fm_badge = QFontMetrics(badge_font)
+            badge_text = unit_type.upper()
+            badge_width = fm_badge.horizontalAdvance(badge_text) + 12
+            badge_height = fm_badge.height() + 4
+            badge_rect = QRectF(
+                rect.right() - badge_width,
+                rect.top() + 1,
+                badge_width,
+                badge_height,
+            )
+            painter.setPen(QPen(QColor(self._palette.border), 1))
+            painter.setBrush(QColor(self._palette.bg_hover))
+            painter.drawRoundedRect(badge_rect, 4.0, 4.0)
+            painter.setFont(badge_font)
+            painter.setPen(QColor(self._palette.text_secondary))
+            painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
+            rect = rect.adjusted(0, 0, -(badge_width + 8), 0)
 
         name_font = QFont(option.font)
         name_font.setWeight(QFont.Weight.DemiBold)

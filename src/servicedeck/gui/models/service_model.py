@@ -27,6 +27,8 @@ class ServiceTableModel(QAbstractTableModel):
     ROLE_UNIT_FILE_STATE = Qt.ItemDataRole.UserRole + 4
     #: True if the user asked to be notified when this service fails.
     ROLE_WATCHED = Qt.ItemDataRole.UserRole + 5
+    #: Unit type derived from suffix ('service', 'timer', 'socket', 'target').
+    ROLE_UNIT_TYPE = Qt.ItemDataRole.UserRole + 6
 
     HEADER_LABELS: ClassVar[dict[int, str]] = {
         COL_SERVICE: "Service",
@@ -126,6 +128,9 @@ class ServiceTableModel(QAbstractTableModel):
 
         elif role == self.ROLE_WATCHED:
             return service.name in self._watched_names
+
+        elif role == self.ROLE_UNIT_TYPE:
+            return service.unit_type
 
         elif role == Qt.ItemDataRole.ForegroundRole:
             if col == self.COL_STATUS:

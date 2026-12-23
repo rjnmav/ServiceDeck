@@ -158,7 +158,13 @@ class RequestDispatcher:
         scope = params.get("scope")
 
         if method == "service.list":
-            services = await self._manager.list_services(scope=scope)
+            raw_types = params.get("unit_types")
+            if raw_types:
+                services = await self._manager.list_services(
+                    scope=scope, unit_types=tuple(str(t) for t in raw_types)
+                )
+            else:
+                services = await self._manager.list_services(scope=scope)
             return [dataclasses.asdict(svc) for svc in services]
 
         if method == "service.get":
@@ -278,7 +284,9 @@ class RequestDispatcher:
         answers the request with :meth:`error_response_for` in that case.
         """
         if method == "stream.services":
-            return self._service_events(params.get("scope"))
+            raw_types = params.get("unit_types")
+            unit_types = tuple(str(t) for t in raw_types) if raw_types else None
+            return self._service_events(params.get("scope"), unit_types=unit_types)
         if method == "stream.logs":
             self._require_param("name", params)
             return self._log_lines(
@@ -286,8 +294,13 @@ class RequestDispatcher:
             )
         raise ValueError(f"Unknown stream method '{method}'")
 
-    async def _service_events(self, scope: str | None) -> AsyncIterator[StreamItem]:
-        events = self._manager.watch_services(scope=scope)
+    async def _service_events(
+        self, scope: str | None, unit_types: tuple[str, ...] | None = None
+    ) -> AsyncIterator[StreamItem]:
+        if unit_types is not None:
+            events = self._manager.watch_services(scope=scope, unit_types=unit_types)
+        else:
+            events = self._manager.watch_services(scope=scope)
         try:
             async for event in events:
                 if event.kind == "changed" and event.service is not None:

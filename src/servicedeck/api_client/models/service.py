@@ -5,10 +5,21 @@ import time
 from dataclasses import dataclass
 from typing import Any, Literal
 
+SUPPORTED_UNIT_TYPES: tuple[str, ...] = ("service", "timer", "socket", "target")
+DEFAULT_UNIT_TYPE = "service"
+
+
+def unit_type_from_name(name: str) -> str:
+    """Return the unit type suffix (without dot) for a unit name, defaulting to 'service'."""
+    for unit_type in SUPPORTED_UNIT_TYPES:
+        if name.endswith(f".{unit_type}"):
+            return unit_type
+    return DEFAULT_UNIT_TYPE
+
 
 @dataclass(frozen=True, slots=True)
 class Service:
-    """Represents a systemd service unit."""
+    """Represents a systemd unit (service, timer, socket, or target)."""
 
     name: str
     description: str
@@ -32,6 +43,11 @@ class Service:
     def is_failed(self) -> bool:
         """Return True if active_state or sub_state is 'failed'."""
         return self.active_state == "failed" or self.sub_state == "failed"
+
+    @property
+    def unit_type(self) -> str:
+        """Return the unit type derived from the name suffix ('service', 'timer', ...)."""
+        return unit_type_from_name(self.name)
 
     @property
     def is_enabled(self) -> bool:
@@ -290,6 +306,28 @@ class ServiceResources:
     exec_main_exit_timestamp: int | None = None
     #: Microseconds since epoch of the last ActiveState change.
     state_change_timestamp: int | None = None
+    #: Units triggered by this unit (e.g. a timer's or socket's target service).
+    triggers: tuple[str, ...] = ()
+    #: Units that trigger this unit (e.g. timers or sockets that activate a service).
+    triggered_by: tuple[str, ...] = ()
+    #: Timer next wall-clock elapse time (microseconds since epoch).
+    next_elapse_realtime: int | None = None
+    #: Timer next monotonic elapse time (microseconds since boot).
+    next_elapse_monotonic: int | None = None
+    #: Timer last trigger time (microseconds since epoch).
+    last_trigger_timestamp: int | None = None
+    #: Whether missed timer runs are triggered on boot.
+    persistent: bool | None = None
+    #: Socket listen endpoints (``type: address``).
+    listen: tuple[str, ...] = ()
+    #: Total accepted socket connections.
+    n_accepted: int | None = None
+    #: Currently open socket connections.
+    n_connections: int | None = None
+
+    @property
+    def unit_type(self) -> str:
+        return unit_type_from_name(self.service)
 
     @property
     def is_failed(self) -> bool:
@@ -327,6 +365,15 @@ class ServiceResources:
             exec_main_status=data.get("exec_main_status"),
             exec_main_exit_timestamp=data.get("exec_main_exit_timestamp"),
             state_change_timestamp=data.get("state_change_timestamp"),
+            triggers=tuple(data.get("triggers") or ()),
+            triggered_by=tuple(data.get("triggered_by") or ()),
+            next_elapse_realtime=data.get("next_elapse_realtime"),
+            next_elapse_monotonic=data.get("next_elapse_monotonic"),
+            last_trigger_timestamp=data.get("last_trigger_timestamp"),
+            persistent=data.get("persistent"),
+            listen=tuple(data.get("listen") or ()),
+            n_accepted=data.get("n_accepted"),
+            n_connections=data.get("n_connections"),
         )
 
 

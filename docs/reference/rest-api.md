@@ -42,7 +42,8 @@ route. `watch_services()` and `follow_logs()` return a closable `EventStream`.
 
 ## Conventions
 
-- **Service names** may omit `.service`. They are validated, and invalid characters return 400.
+- **Unit names** preserve supported suffixes (`.service`, `.timer`, `.socket`, `.target`); bare names default to `.service`. They are validated, and invalid characters return 400.
+- **`unit_type`** is an optional query parameter on list and event-stream endpoints: `service`, `timer`, `socket`, `target`, or `all`. Defaults to `service`.
 - **`scope`** is a query parameter, `user` or `system`. For local routes it defaults to the
   backend's [active scope](#scope). For remote routes it defaults to `user`.
 - **Errors** return a JSON body:
@@ -85,7 +86,7 @@ All under `/api/services`. All accept `?scope=`.
 
 | Method | Path | Description | Response |
 |---|---|---|---|
-| GET | `/api/services` | List services | array of [Service](#service) |
+| GET | `/api/services` | List units (`?unit_type=service\|timer\|socket\|target\|all`, default `service`) | array of [Service](#service) |
 | GET | `/api/services/{name}` | One service | [Service](#service) |
 | POST | `/api/services/{name}/start` | Start | [Operation](#operation) |
 | POST | `/api/services/{name}/stop` | Stop | Operation |
@@ -113,7 +114,7 @@ return 403 `LocalElevationRequiredError`.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/events?scope=` | **SSE**: service changes. See [Service event stream](#service-event-stream) |
+| GET | `/api/events?scope=&unit_type=` | **SSE**: unit changes. See [Service event stream](#service-event-stream) |
 | POST | `/api/daemon/reload?scope=` | `daemon-reload`. Returns `{"success", "scope", "message"}` |
 
 ## Local administrator access
@@ -159,7 +160,7 @@ Under `/api/remote/{device_id}`. These mirror the local routes and take `?scope=
 
 | Method | Path |
 |---|---|
-| GET | `/services`, `/services/{name}` |
+| GET | `/services`, `/services/{name}` (`?unit_type=` on list) |
 | POST | `/services/{name}/{start,stop,restart,reload,enable,disable,mask,unmask}` |
 | GET | `/services/{name}/resources` |
 | GET | `/services/{name}/logs?lines=`, `/services/{name}/logs/follow?lines=` (SSE) |
@@ -167,7 +168,7 @@ Under `/api/remote/{device_id}`. These mirror the local routes and take `?scope=
 | PUT, DELETE | `/services/{name}/override` |
 | POST | `/services/create` (returns **200**, unlike the local 201) |
 | POST | `/daemon/reload` |
-| GET | `/events` (SSE) |
+| GET | `/events` (SSE; accepts `?unit_type=`) |
 | GET | `/health` → `{"device_id", "healthy", "scope"}` |
 
 While the device is elevated, system-scope requests go to the root agent.
@@ -245,6 +246,9 @@ curl -N --unix-socket "$SOCK" "http://localhost/api/services/nginx/logs/follow?s
 | `result` | `success`, `exit-code`, `signal`, `core-dump`, `timeout`, … |
 | `exec_main_code`, `exec_main_status` | How the main process last ended: 1 exited, 2 killed, 3 dumped core, with the status or signal |
 | `exec_main_exit_timestamp`, `state_change_timestamp` | µs since epoch |
+| `triggers`, `triggered_by` | Related unit names (e.g. a timer or socket and the service it triggers) |
+| `next_elapse_realtime`, `next_elapse_monotonic`, `last_trigger_timestamp`, `persistent` | Timer schedule fields (`.timer` units only) |
+| `listen`, `n_accepted`, `n_connections` | Socket listener endpoints and connection counts (`.socket` units only) |
 
 Fields are `null` when systemd doesn't report them (for example for an inactive unit).
 

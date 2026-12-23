@@ -24,6 +24,7 @@ class ServiceToolbar(QWidget):
 
     search_text_changed = Signal(str)
     active_state_filter_changed = Signal(str)
+    unit_type_changed = Signal(str)
     refresh_requested = Signal()
     create_requested = Signal()
 
@@ -107,6 +108,34 @@ class ServiceToolbar(QWidget):
 
         layout.addLayout(top_row)
 
+        # ─── Unit Type Switcher Row ───
+        type_row = QHBoxLayout()
+        type_row.setSpacing(6)
+        self._unit_type_group = QButtonGroup(self)
+        self._unit_type_group.setExclusive(True)
+        self._unit_type_buttons: dict[str, QPushButton] = {}
+        type_specs = [
+            ("service", "Services"),
+            ("timer", "Timers"),
+            ("socket", "Sockets"),
+            ("target", "Targets"),
+            ("all", "All Units"),
+        ]
+        for type_key, label in type_specs:
+            btn = QPushButton(label, self)
+            btn.setObjectName("filterChip")
+            btn.setCheckable(True)
+            btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            if type_key == "service":
+                btn.setChecked(True)
+            btn.clicked.connect(lambda _checked=False, tk=type_key: self.unit_type_changed.emit(tk))
+            self._unit_type_group.addButton(btn)
+            self._unit_type_buttons[type_key] = btn
+            type_row.addWidget(btn)
+        type_row.addStretch()
+        layout.addLayout(type_row)
+
         # ─── Row 2: Search Input + Summary Filter Chips ───
         filter_row = QHBoxLayout()
         filter_row.setSpacing(10)
@@ -146,11 +175,28 @@ class ServiceToolbar(QWidget):
 
         layout.addLayout(filter_row)
 
-    def set_context(self, host_label: str, scope: str) -> None:
+    def set_unit_type(self, unit_type: str) -> None:
+        """Select the unit type chip without re-emitting unit_type_changed."""
+        btn = self._unit_type_buttons.get(unit_type)
+        if btn is not None and not btn.isChecked():
+            btn.setChecked(True)
+
+    def set_context(self, host_label: str, scope: str, unit_type: str = "service") -> None:
         """Update context header text."""
         self._context_title.setText(host_label)
-        scope_text = "System Services" if scope == "system" else "User Services"
-        self._context_subtitle.setText(scope_text)
+        scope_label = "System" if scope == "system" else "User"
+        type_labels = {
+            "service": "Services",
+            "timer": "Timers",
+            "socket": "Sockets",
+            "target": "Targets",
+            "all": "Units",
+        }
+        type_text = type_labels.get(unit_type, "Services")
+        self._context_subtitle.setText(f"{scope_label} {type_text}")
+        self._search_edit.setPlaceholderText(
+            f"Search {type_text.lower()} by name or description... (Ctrl+F)"
+        )
 
     def update_counts(self, counts: dict[str, int]) -> None:
         """Update the live count badges on the status filter chips."""
